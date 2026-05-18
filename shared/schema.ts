@@ -17,6 +17,7 @@ export const notes = sqliteTable("notes", {
   content: text("content").notNull().default(""),
   plainText: text("plain_text").notNull().default(""),
   isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
+  inkStrokes: text("ink_strokes").notNull().default("[]"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });

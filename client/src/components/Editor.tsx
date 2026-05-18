@@ -12,6 +12,8 @@ import Link from "@tiptap/extension-link";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Note, Notebook } from "@shared/schema";
+import InkCanvas, { type InkCanvasHandle, type ToolType, type InkStroke } from "./InkCanvas";
+import PencilToolbar from "./PencilToolbar";
 import {
   Bold,
   Italic,
@@ -23,7 +25,6 @@ import {
   Quote,
   Code2,
   Highlighter,
-  Link2,
   Heading1,
   Heading2,
   Heading3,
@@ -34,6 +35,8 @@ import {
   Trash2,
   MoreHorizontal,
   Minus,
+  PenLine,
+  Type,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -58,27 +61,69 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [title, setTitle] = useState(note.title ?? "Untitled");
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const inkCanvasRef = useRef<InkCanvasHandle>(null);
 
+  // ── Drawing mode state ────────────────────────────────────────────────────
+  const [drawMode, setDrawMode] = useState(false);
+  const [inkTool, setInkTool] = useState<ToolType>("pen");
+  const [inkColor, setInkColor] = useState("#1a1916");
+  const [inkWidth, setInkWidth] = useState(3);
+  const [strokeCount, setStrokeCount] = useState(0);
+
+  // ── Persistence ───────────────────────────────────────────────────────────
   const saveMutation = useMutation({
-    mutationFn: (data: { title?: string; content?: string; plainText?: string; isPinned?: boolean }) =>
-      apiRequest("PATCH", `/api/notes/${note.id}`, data).then((r) => r.json()),
+    mutationFn: (data: {
+      title?: string;
+      content?: string;
+      plainText?: string;
+      isPinned?: boolean;
+      inkStrokes?: string;
+    }) => apiRequest("PATCH", `/api/notes/${note.id}`, data).then((r) => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
     },
   });
 
-  const scheduleContentSave = useCallback((content: string, plainText: string) => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      saveMutation.mutate({ content, plainText });
-    }, 800);
+  const scheduleContentSave = useCallback(
+    (content: string, plainText: string) => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        saveMutation.mutate({ content, plainText });
+      }, 800);
+    },
+    [note.id]
+  );
+
+  const saveStrokes = useCallback(
+    (strokes: InkStroke[]) => {
+      saveMutation.mutate({ inkStrokes: JSON.stringify(strokes) });
+    },
+    [note.id]
+  );
+
+  // Load saved ink strokes when note changes
+  useEffect(() => {
+    try {
+      const saved: InkStroke[] = JSON.parse(note.inkStrokes || "[]");
+      if (saved.length > 0) {
+        // Small delay to ensure canvas is ready
+        setTimeout(() => {
+          inkCanvasRef.current?.loadStrokes(saved);
+          setStrokeCount(saved.length);
+        }, 100);
+      } else {
+        inkCanvasRef.current?.clear();
+        setStrokeCount(0);
+      }
+    } catch {
+      // invalid JSON, skip
+    }
   }, [note.id]);
 
+  // ── Tiptap editor ─────────────────────────────────────────────────────────
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({
-        codeBlock: false,
-      }),
+      StarterKit.configure({ codeBlock: false }),
       Underline,
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -107,9 +152,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
     ta.style.height = ta.scrollHeight + "px";
   };
 
-  useEffect(() => {
-    autoResizeTitle();
-  }, [title]);
+  useEffect(() => { autoResizeTitle(); }, [title]);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setTitle(e.target.value);
@@ -130,9 +173,40 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
 
-  // Toolbar button helper
+  // ── Ink canvas handlers ────────────────────────────────────────────────────
+  const handleStrokesChange = useCallback(
+    (strokes: InkStroke[]) => {
+      setStrokeCount(strokes.length);
+      saveStrokes(strokes);
+    },
+    [saveStrokes]
+  );
+
+  const handleUndo = () => {
+    inkCanvasRef.current?.undo();
+    setStrokeCount((n) => Math.max(0, n - 1));
+  };
+
+  const handleClear = () => {
+    inkCanvasRef.current?.clear();
+    setStrokeCount(0);
+    saveStrokes([]);
+    toast({ title: "Ink cleared" });
+  };
+
+  const handleExportInk = () => {
+    const dataUrl = inkCanvasRef.current?.exportPNG();
+    if (!dataUrl) return;
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `${title || "note"}-ink.png`;
+    a.click();
+    toast({ title: "Saved as PNG" });
+  };
+
+  // ── Toolbar button helper ─────────────────────────────────────────────────
   const ToolbarBtn = ({
-    onClick, active, label, children
+    onClick, active, label, children,
   }: { onClick: () => void; active?: boolean; label: string; children: React.ReactNode }) => (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -157,15 +231,13 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   };
 
   const handleCopyPlain = () => {
-    const text = `${title}\n\n${editor?.getText() ?? ""}`;
-    navigator.clipboard.writeText(text).then(() => {
+    navigator.clipboard.writeText(`${title}\n\n${editor?.getText() ?? ""}`).then(() => {
       toast({ title: "Copied as plain text" });
     });
   };
 
   const handleExportText = () => {
-    const content = `${title}\n\n${editor?.getText() ?? ""}`;
-    const blob = new Blob([content], { type: "text/plain" });
+    const blob = new Blob([`${title}\n\n${editor?.getText() ?? ""}`], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -174,35 +246,24 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
     URL.revokeObjectURL(url);
   };
 
-  const togglePin = () => {
-    saveMutation.mutate({ isPinned: !note.isPinned });
-  };
-
+  const togglePin = () => saveMutation.mutate({ isPinned: !note.isPinned });
   const notebookName = notebooks.find((nb) => nb.id === note.notebookId);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      {/* Top bar */}
+
+      {/* ── Top bar ── */}
       <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "6px 12px",
-        borderBottom: "1px solid hsl(var(--border))",
-        flexShrink: 0,
-        minHeight: 48,
+        display: "flex", alignItems: "center", gap: 8, padding: "6px 12px",
+        borderBottom: "1px solid hsl(var(--border))", flexShrink: 0, minHeight: 48,
         background: "hsl(var(--paper))",
       }}>
         {!sidebarOpen && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                className="toolbar-btn compact-btn"
-                onClick={onSidebarToggle}
-                aria-label="Toggle sidebar"
-                data-testid="btn-toggle-sidebar-editor"
-                style={{ minHeight: 34, minWidth: 34 }}
-              >
+              <button className="toolbar-btn compact-btn" onClick={onSidebarToggle}
+                aria-label="Toggle sidebar" data-testid="btn-toggle-sidebar-editor"
+                style={{ minHeight: 34, minWidth: 34 }}>
                 <PanelLeft size={16} />
               </button>
             </TooltipTrigger>
@@ -210,7 +271,6 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
           </Tooltip>
         )}
 
-        {/* Notebook breadcrumb */}
         {notebookName && (
           <span style={{ fontFamily: "var(--font-body)", fontSize: "0.78rem", color: "hsl(var(--ink-faint))", marginLeft: 2 }}>
             {notebookName.emoji} {notebookName.name}
@@ -226,16 +286,39 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
           </span>
         )}
 
-        {/* Pin */}
+        {/* ── Draw mode toggle ── */}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              className={`toolbar-btn compact-btn ${note.isPinned ? "active" : ""}`}
-              onClick={togglePin}
-              aria-label={note.isPinned ? "Unpin" : "Pin note"}
-              data-testid="btn-pin-note"
-              style={{ minHeight: 34, minWidth: 34 }}
+              onClick={() => setDrawMode((v) => !v)}
+              data-testid="btn-draw-mode-toggle"
+              aria-label={drawMode ? "Switch to typing" : "Switch to drawing"}
+              style={{
+                display: "flex", alignItems: "center", gap: 6,
+                padding: "5px 10px", borderRadius: 8, minHeight: 34,
+                border: "1.5px solid",
+                borderColor: drawMode ? "hsl(var(--primary))" : "hsl(var(--border))",
+                background: drawMode ? "hsl(var(--primary) / 0.1)" : "transparent",
+                color: drawMode ? "hsl(var(--primary))" : "hsl(var(--ink-muted))",
+                fontFamily: "var(--font-body)", fontSize: "0.78rem", fontWeight: 500,
+                cursor: "pointer", transition: "all 0.15s ease",
+              }}
             >
+              {drawMode ? <PenLine size={14} /> : <PenLine size={14} />}
+              <span style={{ display: "none", "@media (min-width: 600px)": { display: "inline" } } as any}>
+                {drawMode ? "Drawing" : "Draw"}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{drawMode ? "Switch to typing (T)" : "Switch to drawing (D)"}</TooltipContent>
+        </Tooltip>
+
+        {/* Pin */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button className={`toolbar-btn compact-btn ${note.isPinned ? "active" : ""}`}
+              onClick={togglePin} aria-label={note.isPinned ? "Unpin" : "Pin note"}
+              data-testid="btn-pin-note" style={{ minHeight: 34, minWidth: 34 }}>
               <Pin size={15} />
             </button>
           </TooltipTrigger>
@@ -245,16 +328,12 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
         {/* More actions */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
-              className="toolbar-btn compact-btn"
-              aria-label="More actions"
-              data-testid="btn-more-actions"
-              style={{ minHeight: 34, minWidth: 34 }}
-            >
+            <button className="toolbar-btn compact-btn" aria-label="More actions"
+              data-testid="btn-more-actions" style={{ minHeight: 34, minWidth: 34 }}>
               <MoreHorizontal size={15} />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" style={{ minWidth: 180 }}>
+          <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
             <DropdownMenuItem onClick={handleCopyMarkdown}>
               <Copy size={13} className="mr-2" /> Copy as Markdown
             </DropdownMenuItem>
@@ -264,6 +343,11 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
             <DropdownMenuItem onClick={handleExportText}>
               <FileDown size={13} className="mr-2" /> Export as .txt
             </DropdownMenuItem>
+            {strokeCount > 0 && (
+              <DropdownMenuItem onClick={handleExportInk}>
+                <FileDown size={13} className="mr-2" /> Export ink as PNG
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={onDelete}>
               <Trash2 size={13} className="mr-2" /> Delete note
@@ -272,93 +356,162 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
         </DropdownMenu>
       </div>
 
-      {/* Formatting toolbar */}
-      <div className="editor-toolbar">
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive("bold")} label="Bold">
-          <Bold size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive("italic")} label="Italic">
-          <Italic size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} active={editor?.isActive("underline")} label="Underline">
-          <UnderlineIcon size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleStrike().run()} active={editor?.isActive("strike")} label="Strikethrough">
-          <Strikethrough size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleHighlight().run()} active={editor?.isActive("highlight")} label="Highlight">
-          <Highlighter size={14} />
-        </ToolbarBtn>
+      {/* ── Pencil toolbar (draw mode only) ── */}
+      {drawMode && (
+        <PencilToolbar
+          tool={inkTool}
+          color={inkColor}
+          width={inkWidth}
+          onToolChange={setInkTool}
+          onColorChange={setInkColor}
+          onWidthChange={setInkWidth}
+          onUndo={handleUndo}
+          onClear={handleClear}
+          onExport={handleExportInk}
+          strokeCount={strokeCount}
+        />
+      )}
 
-        <div className="toolbar-divider" />
+      {/* ── Text formatting toolbar (type mode only) ── */}
+      {!drawMode && (
+        <div className="editor-toolbar">
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive("bold")} label="Bold">
+            <Bold size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive("italic")} label="Italic">
+            <Italic size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} active={editor?.isActive("underline")} label="Underline">
+            <UnderlineIcon size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleStrike().run()} active={editor?.isActive("strike")} label="Strikethrough">
+            <Strikethrough size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleHighlight().run()} active={editor?.isActive("highlight")} label="Highlight">
+            <Highlighter size={14} />
+          </ToolbarBtn>
+          <div className="toolbar-divider" />
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} active={editor?.isActive("heading", { level: 1 })} label="Heading 1">
+            <Heading1 size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} active={editor?.isActive("heading", { level: 2 })} label="Heading 2">
+            <Heading2 size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()} active={editor?.isActive("heading", { level: 3 })} label="Heading 3">
+            <Heading3 size={14} />
+          </ToolbarBtn>
+          <div className="toolbar-divider" />
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleBulletList().run()} active={editor?.isActive("bulletList")} label="Bullet list">
+            <List size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={editor?.isActive("orderedList")} label="Numbered list">
+            <ListOrdered size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleTaskList().run()} active={editor?.isActive("taskList")} label="Task list">
+            <CheckSquare size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={editor?.isActive("blockquote")} label="Quote">
+            <Quote size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleCode().run()} active={editor?.isActive("code")} label="Inline code">
+            <Code2 size={14} />
+          </ToolbarBtn>
+          <ToolbarBtn onClick={() => editor?.chain().focus().setHorizontalRule().run()} active={false} label="Divider">
+            <Minus size={14} />
+          </ToolbarBtn>
+        </div>
+      )}
 
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} active={editor?.isActive("heading", { level: 1 })} label="Heading 1">
-          <Heading1 size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} active={editor?.isActive("heading", { level: 2 })} label="Heading 2">
-          <Heading2 size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()} active={editor?.isActive("heading", { level: 3 })} label="Heading 3">
-          <Heading3 size={14} />
-        </ToolbarBtn>
+      {/* ── Editor + Canvas area ── */}
+      <div style={{ flex: 1, overflow: "hidden", position: "relative" }}>
 
-        <div className="toolbar-divider" />
+        {/* Paper-rule lines in draw mode */}
+        {drawMode && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              pointerEvents: "none",
+              zIndex: 1,
+              backgroundImage: `repeating-linear-gradient(
+                transparent,
+                transparent 27px,
+                hsl(var(--border) / 0.5) 27px,
+                hsl(var(--border) / 0.5) 28px
+              )`,
+              backgroundPositionY: "40px",
+            }}
+          />
+        )}
 
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleBulletList().run()} active={editor?.isActive("bulletList")} label="Bullet list">
-          <List size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleOrderedList().run()} active={editor?.isActive("orderedList")} label="Numbered list">
-          <ListOrdered size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleTaskList().run()} active={editor?.isActive("taskList")} label="Task list">
-          <CheckSquare size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleBlockquote().run()} active={editor?.isActive("blockquote")} label="Quote">
-          <Quote size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().toggleCode().run()} active={editor?.isActive("code")} label="Inline code">
-          <Code2 size={14} />
-        </ToolbarBtn>
-        <ToolbarBtn onClick={() => editor?.chain().focus().setHorizontalRule().run()} active={false} label="Divider">
-          <Minus size={14} />
-        </ToolbarBtn>
-      </div>
-
-      {/* Editor content */}
-      <div className="tiptap-editor">
-        {/* Title */}
-        <textarea
-          ref={titleRef}
-          value={title}
-          onChange={handleTitleChange}
-          onKeyDown={handleTitleKeyDown}
-          placeholder="Title"
-          className="note-title-input"
-          data-testid="input-note-title"
-          rows={1}
-          style={{ marginBottom: 16 }}
+        {/* Ink canvas — always present but only active in draw mode */}
+        <InkCanvas
+          ref={inkCanvasRef}
+          tool={inkTool}
+          color={inkColor}
+          width={inkWidth}
+          opacity={inkTool === "highlighter" ? 0.38 : 0.92}
+          active={drawMode}
+          onStrokesChange={handleStrokesChange}
         />
 
-        {/* Body */}
-        <EditorContent editor={editor} data-testid="editor-content" />
+        {/* Draw mode: translucent text layer underneath canvas */}
+        <div
+          className="tiptap-editor"
+          style={{
+            opacity: drawMode ? 0.18 : 1,
+            pointerEvents: drawMode ? "none" : "auto",
+            userSelect: drawMode ? "none" : undefined,
+            transition: "opacity 0.2s ease",
+            height: "100%",
+          }}
+        >
+          {/* Title */}
+          <textarea
+            ref={titleRef}
+            value={title}
+            onChange={handleTitleChange}
+            onKeyDown={handleTitleKeyDown}
+            placeholder="Title"
+            className="note-title-input"
+            data-testid="input-note-title"
+            rows={1}
+            style={{ marginBottom: 16, pointerEvents: drawMode ? "none" : "auto" }}
+          />
+
+          {/* Body */}
+          <EditorContent editor={editor} data-testid="editor-content" />
+        </div>
       </div>
 
-      {/* Bottom meta bar */}
+      {/* ── Bottom meta bar ── */}
       <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 16,
+        display: "flex", alignItems: "center", gap: 16,
         padding: "6px clamp(24px, 5vw, 80px)",
         borderTop: "1px solid hsl(var(--border))",
-        flexShrink: 0,
-        background: "hsl(var(--paper))",
+        flexShrink: 0, background: "hsl(var(--paper))",
       }}>
-        <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
-          {wordCount} word{wordCount !== 1 ? "s" : ""}
-        </span>
-        <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
-          {charCount} char{charCount !== 1 ? "s" : ""}
-        </span>
+        {drawMode ? (
+          <>
+            <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--primary))", display: "flex", alignItems: "center", gap: 4 }}>
+              <PenLine size={11} />
+              Drawing mode
+            </span>
+            <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
+              {strokeCount} stroke{strokeCount !== 1 ? "s" : ""}
+            </span>
+          </>
+        ) : (
+          <>
+            <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
+              {wordCount} word{wordCount !== 1 ? "s" : ""}
+            </span>
+            <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
+              {charCount} char{charCount !== 1 ? "s" : ""}
+            </span>
+          </>
+        )}
         {note.updatedAt && (
           <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))", marginLeft: "auto" }}>
             {new Date(note.updatedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
@@ -369,7 +522,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   );
 }
 
-// Basic HTML → Markdown converter for export
+// ── Basic HTML → Markdown ──────────────────────────────────────────────────
 function editorToMarkdown(html: string): string {
   return html
     .replace(/<h1[^>]*>(.*?)<\/h1>/gi, "\n# $1\n")

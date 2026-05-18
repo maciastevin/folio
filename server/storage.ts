@@ -22,10 +22,18 @@ sqlite.exec(`
     content TEXT NOT NULL DEFAULT '',
     plain_text TEXT NOT NULL DEFAULT '',
     is_pinned INTEGER NOT NULL DEFAULT 0,
+    ink_strokes TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER,
     updated_at INTEGER
   );
 `);
+
+// Migration: add ink_strokes column if it doesn't exist
+try {
+  sqlite.exec(`ALTER TABLE notes ADD COLUMN ink_strokes TEXT NOT NULL DEFAULT '[]'`);
+} catch {
+  // Column already exists — ignore
+}
 
 // Seed default notebook if empty
 const existingNotebooks = db.select().from(notebooks).all();
