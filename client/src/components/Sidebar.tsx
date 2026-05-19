@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useOffline } from "@/hooks/use-offline";
 import type { Notebook } from "@shared/schema";
 import {
   PanelLeft,
@@ -13,6 +14,7 @@ import {
   X,
   Cloud,
   CloudOff,
+  WifiOff,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -38,6 +40,7 @@ export default function Sidebar({ notebooks, selectedNotebookId, onSelectNoteboo
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmoji, setNewEmoji] = useState("📓");
+  const { isOffline, pendingOps } = useOffline();
 
   const { data: syncStatus } = useQuery<{ providers: { provider: string; connected: boolean; email: string | null; lastSyncAt: string | null }[] }>({
     queryKey: ["/api/sync/status"],
@@ -273,9 +276,28 @@ export default function Sidebar({ notebooks, selectedNotebookId, onSelectNoteboo
 
       {/* Footer */}
       <div style={{ padding: "10px 14px", borderTop: "1px solid hsl(var(--border))", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
-        <p style={{ fontFamily: "var(--font-body)", fontSize: "0.7rem", color: "hsl(var(--ink-faint))", flex: 1 }}>
-          {notebooks.length} notebook{notebooks.length !== 1 ? "s" : ""}
-        </p>
+        {/* Offline indicator */}
+        {isOffline ? (
+          <div
+            data-testid="sidebar-offline-badge"
+            style={{
+              display: "flex", alignItems: "center", gap: 4,
+              padding: "3px 7px", borderRadius: 5,
+              background: "hsl(36 80% 55% / 0.12)",
+              border: "1px solid hsl(36 80% 55% / 0.3)",
+              color: "hsl(36 60% 38%)",
+              fontFamily: "var(--font-body)", fontSize: "0.65rem", fontWeight: 600,
+              flex: 1,
+            }}
+          >
+            <WifiOff size={11} />
+            <span>Offline{pendingOps > 0 ? ` · ${pendingOps}` : ""}</span>
+          </div>
+        ) : (
+          <p style={{ fontFamily: "var(--font-body)", fontSize: "0.7rem", color: "hsl(var(--ink-faint))", flex: 1 }}>
+            {notebooks.length} notebook{notebooks.length !== 1 ? "s" : ""}
+          </p>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <button

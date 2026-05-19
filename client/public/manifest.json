@@ -1,12 +1,13 @@
 {
   "name": "Folio",
   "short_name": "Folio",
-  "description": "A clean, distraction-free writing app",
+  "description": "A clean, distraction-free writing app — works offline",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f6f1",
   "theme_color": "#f7f6f1",
   "orientation": "any",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",

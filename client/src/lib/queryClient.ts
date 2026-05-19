@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { enqueue } from "@/lib/offlineQueue";
 
 const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
 
@@ -9,19 +10,44 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+/**
+ * apiRequest — makes an API call. If the device is offline (fetch throws a
+ * TypeError / network error) and the method is mutating, the request is
+ * stored in IndexedDB and replayed when connectivity is restored.
+ */
 export async function apiRequest(
   method: string,
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(`${API_BASE}${url}`, {
-    method,
-    headers: data ? { "Content-Type": "application/json" } : {},
-    body: data ? JSON.stringify(data) : undefined,
-  });
+  try {
+    const res = await fetch(`${API_BASE}${url}`, {
+      method,
+      headers: data ? { "Content-Type": "application/json" } : {},
+      body: data ? JSON.stringify(data) : undefined,
+    });
 
-  await throwIfResNotOk(res);
-  return res;
+    await throwIfResNotOk(res);
+    return res;
+  } catch (err) {
+    // Check if this is a network failure (offline) for a mutating request
+    const isMutation = method !== "GET" && method !== "HEAD";
+    const isNetworkError =
+      err instanceof TypeError ||
+      (err instanceof Error && err.message.toLowerCase().includes("failed to fetch"));
+
+    if (isMutation && isNetworkError) {
+      // Queue it for later replay
+      await enqueue({ method, url, body: data ?? null });
+      // Return a synthetic 202 Accepted so callers don't crash
+      return new Response(JSON.stringify({ queued: true, offline: true }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    throw err;
+  }
 }
 
 type UnauthorizedBehavior = "returnNull" | "throw";

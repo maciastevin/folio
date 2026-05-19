@@ -4,10 +4,12 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Notebook, Note } from "@shared/schema";
 import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/hooks/use-toast";
+import { useOffline } from "@/hooks/use-offline";
 import Sidebar from "@/components/Sidebar";
 import NoteList from "@/components/NoteList";
 import Editor from "@/components/Editor";
 import SyncPage from "@/pages/SyncPage";
+import OfflineBanner from "@/components/OfflineBanner";
 import {
   PanelLeft,
   Sun,
@@ -21,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 export default function FolioApp() {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { toast } = useToast();
+  const { isOffline, pendingOps, replaying, replayNow, refreshPending } = useOffline();
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedNotebookId, setSelectedNotebookId] = useState<number | "all" | null>("all");
@@ -98,6 +101,7 @@ export default function FolioApp() {
       queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
       setSelectedNoteId(null);
       toast({ title: "Note deleted" });
+      refreshPending();
     },
   });
 
@@ -117,7 +121,9 @@ export default function FolioApp() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div id="folio-root" style={{ display: "flex", height: "100dvh", width: "100vw", overflow: "hidden" }}>
+      <div id="folio-root" style={{ display: "flex", flexDirection: "column", height: "100dvh", width: "100vw", overflow: "hidden" }}>
+        <OfflineBanner isOffline={isOffline} pendingOps={pendingOps} replaying={replaying} onReplay={replayNow} />
+        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         {/* Mobile overlay backdrop */}
         {isMobile && sidebarOpen && (
           <div
@@ -253,55 +259,56 @@ export default function FolioApp() {
           />
         </div>
 
-        {/* Editor / Sync panel */}
-        <div className="editor-area" data-testid="editor-area">
-          {showSync ? (
-            <SyncPage onBack={() => setShowSync(false)} />
-          ) : selectedNoteId && selectedNote ? (
-            <Editor
-              key={selectedNoteId}
-              note={selectedNote}
-              notebooks={notebooks}
-              onSidebarToggle={() => setSidebarOpen((v) => !v)}
-              sidebarOpen={sidebarOpen}
-              onDelete={() => deleteNoteMutation.mutate(selectedNoteId)}
-            />
-          ) : (
-            <div className="empty-state">
-              {/* Folio logo */}
-              <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-label="Folio" style={{ opacity: 0.35 }}>
-                <rect x="8" y="4" width="28" height="36" rx="4" stroke="currentColor" strokeWidth="2" />
-                <rect x="12" y="18" width="16" height="2" rx="1" fill="currentColor" />
-                <rect x="12" y="23" width="12" height="2" rx="1" fill="currentColor" />
-                <rect x="12" y="28" width="14" height="2" rx="1" fill="currentColor" />
-                <rect x="12" y="12" width="20" height="3" rx="1.5" fill="currentColor" />
-                <path d="M36 34 L40 38" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                <circle cx="38.5" cy="36.5" r="4" stroke="currentColor" strokeWidth="2" />
-              </svg>
-              <p style={{ fontFamily: "var(--font-display)", fontWeight: 500, fontSize: "1rem", color: "hsl(var(--ink-faint))" }}>
-                Select a note or create a new one
-              </p>
-              <button
-                onClick={() => createNoteMutation.mutate()}
-                data-testid="btn-empty-new-note"
-                style={{
-                  marginTop: 8,
-                  padding: "10px 20px",
-                  borderRadius: 8,
-                  background: "hsl(var(--primary))",
-                  color: "hsl(var(--primary-foreground))",
-                  fontFamily: "var(--font-body)",
-                  fontWeight: 500,
-                  fontSize: "0.875rem",
-                  border: "none",
-                  cursor: "pointer",
-                  minHeight: 44,
-                }}
-              >
-                New Note
-              </button>
-            </div>
-          )}
+          {/* Editor / Sync panel */}
+          <div className="editor-area" data-testid="editor-area">
+            {showSync ? (
+              <SyncPage onBack={() => setShowSync(false)} />
+            ) : selectedNoteId && selectedNote ? (
+              <Editor
+                key={selectedNoteId}
+                note={selectedNote}
+                notebooks={notebooks}
+                onSidebarToggle={() => setSidebarOpen((v) => !v)}
+                sidebarOpen={sidebarOpen}
+                onDelete={() => deleteNoteMutation.mutate(selectedNoteId)}
+              />
+            ) : (
+              <div className="empty-state">
+                {/* Folio logo */}
+                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-label="Folio" style={{ opacity: 0.35 }}>
+                  <rect x="8" y="4" width="28" height="36" rx="4" stroke="currentColor" strokeWidth="2" />
+                  <rect x="12" y="18" width="16" height="2" rx="1" fill="currentColor" />
+                  <rect x="12" y="23" width="12" height="2" rx="1" fill="currentColor" />
+                  <rect x="12" y="28" width="14" height="2" rx="1" fill="currentColor" />
+                  <rect x="12" y="12" width="20" height="3" rx="1.5" fill="currentColor" />
+                  <path d="M36 34 L40 38" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="38.5" cy="36.5" r="4" stroke="currentColor" strokeWidth="2" />
+                </svg>
+                <p style={{ fontFamily: "var(--font-display)", fontWeight: 500, fontSize: "1rem", color: "hsl(var(--ink-faint))" }}>
+                  Select a note or create a new one
+                </p>
+                <button
+                  onClick={() => createNoteMutation.mutate()}
+                  data-testid="btn-empty-new-note"
+                  style={{
+                    marginTop: 8,
+                    padding: "10px 20px",
+                    borderRadius: 8,
+                    background: "hsl(var(--primary))",
+                    color: "hsl(var(--primary-foreground))",
+                    fontFamily: "var(--font-body)",
+                    fontWeight: 500,
+                    fontSize: "0.875rem",
+                    border: "none",
+                    cursor: "pointer",
+                    minHeight: 44,
+                  }}
+                >
+                  New Note
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </TooltipProvider>
