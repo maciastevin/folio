@@ -31,6 +31,7 @@ export default function FolioApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [showSync, setShowSync] = useState(false);
+  const [autoFocusTitle, setAutoFocusTitle] = useState(false);
 
   // Detect mobile/iPad mini
   useEffect(() => {
@@ -91,6 +92,7 @@ export default function FolioApp() {
     onSuccess: (note: Note) => {
       queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
       setSelectedNoteId(note.id);
+      setAutoFocusTitle(true);
     },
   });
 
@@ -107,6 +109,7 @@ export default function FolioApp() {
 
   const handleSelectNote = (id: number) => {
     setSelectedNoteId(id);
+    setAutoFocusTitle(false);
     if (isMobile) setSidebarOpen(false);
   };
 
@@ -271,6 +274,7 @@ export default function FolioApp() {
                 onSidebarToggle={() => setSidebarOpen((v) => !v)}
                 sidebarOpen={sidebarOpen}
                 onDelete={() => deleteNoteMutation.mutate(selectedNoteId)}
+                autoFocusTitle={autoFocusTitle}
               />
             ) : (
               <div className="empty-state">

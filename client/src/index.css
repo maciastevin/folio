@@ -234,7 +234,11 @@
 }
 
 .note-title-input::placeholder {
-  color: hsl(var(--ink-faint));
+  color: hsl(var(--ink-faint) / 0.55);
+}
+
+.dark .note-title-input::placeholder {
+  color: hsl(var(--ink-faint) / 0.4);
 }
 
 /* Prose Styles */
@@ -297,12 +301,16 @@
 }
 
 .ProseMirror blockquote {
-  border-left: 3px solid hsl(var(--ink-faint));
+  border-left: 3px solid hsl(var(--primary) / 0.4);
   padding-left: 1.25em;
   margin-left: 0;
   margin-bottom: 1em;
   color: hsl(var(--ink-muted));
   font-style: italic;
+  background: hsl(var(--primary) / 0.03);
+  border-radius: 0 6px 6px 0;
+  padding-top: 0.4em;
+  padding-bottom: 0.4em;
 }
 
 .ProseMirror ul, .ProseMirror ol {
@@ -386,7 +394,7 @@
   padding: 12px 16px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.13s ease, box-shadow 0.13s ease;
   border: 1px solid transparent;
 }
 
@@ -396,7 +404,20 @@
 
 .note-card.active {
   background: hsl(var(--primary) / 0.08);
-  border-color: hsl(var(--primary) / 0.2);
+  border-color: hsl(var(--primary) / 0.18);
+  box-shadow: 0 1px 4px hsl(var(--primary) / 0.08);
+}
+
+/* Hide ⋯ menu button until hover/focus on the card */
+.note-card-group .note-menu-btn {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.note-card-group:hover .note-menu-btn,
+.note-card-group:focus-within .note-menu-btn,
+.note-card-group.active .note-menu-btn {
+  opacity: 1;
 }
 
 /* ── Toolbar ── */
@@ -410,6 +431,7 @@
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   flex-shrink: 0;
+  position: relative;
 }
 
 .editor-toolbar::-webkit-scrollbar { display: none; }
@@ -467,14 +489,57 @@
   border-radius: 4px;
 }
 
+/* ── Toolbar scroll fade mask ── */
+.toolbar-fade-mask {
+  position: sticky;
+  right: 0;
+  width: 40px;
+  height: 100%;
+  flex-shrink: 0;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, hsl(var(--paper)) 80%);
+  margin-left: auto;
+}
+
+/* ── Save indicator dot ── */
+@keyframes savePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.75); }
+}
+
+.save-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--ink-faint));
+  animation: savePulse 1.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+/* ── Editor entrance animation ── */
+@keyframes editorEnter {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.editor-root-enter {
+  animation: editorEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* ── Animations ── */
 @keyframes fadeSlideIn {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 .fade-in {
-  animation: fadeSlideIn 0.2s ease forwards;
+  animation: fadeSlideIn 0.18s ease forwards;
 }
 
 /* ── Empty state ── */

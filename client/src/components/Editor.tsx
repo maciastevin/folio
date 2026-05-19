@@ -36,7 +36,8 @@ import {
   MoreHorizontal,
   Minus,
   PenLine,
-  Type,
+  Check,
+  Cloud,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -54,14 +55,20 @@ interface EditorProps {
   onSidebarToggle: () => void;
   sidebarOpen: boolean;
   onDelete: () => void;
+  autoFocusTitle?: boolean;
 }
 
-export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, onDelete }: EditorProps) {
+// ── Save indicator states ────────────────────────────────────────────────────
+type SaveState = "idle" | "saving" | "saved";
+
+export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, onDelete, autoFocusTitle }: EditorProps) {
   const { toast } = useToast();
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [title, setTitle] = useState(note.title ?? "Untitled");
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const inkCanvasRef = useRef<InkCanvasHandle>(null);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
 
   // ── Drawing mode state ────────────────────────────────────────────────────
   const [drawMode, setDrawMode] = useState(false);
@@ -69,6 +76,16 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   const [inkColor, setInkColor] = useState("#1a1916");
   const [inkWidth, setInkWidth] = useState(3);
   const [strokeCount, setStrokeCount] = useState(0);
+
+  // ── Auto-focus title on new note ──────────────────────────────────────────
+  useEffect(() => {
+    if (autoFocusTitle && titleRef.current) {
+      setTimeout(() => {
+        titleRef.current?.focus();
+        titleRef.current?.select();
+      }, 80);
+    }
+  }, [autoFocusTitle]);
 
   // ── Persistence ───────────────────────────────────────────────────────────
   const saveMutation = useMutation({
@@ -79,8 +96,17 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
       isPinned?: boolean;
       inkStrokes?: string;
     }) => apiRequest("PATCH", `/api/notes/${note.id}`, data).then((r) => r.json()),
+    onMutate: () => {
+      setSaveState("saving");
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
+      setSaveState("saved");
+      if (savedFlashTimer.current) clearTimeout(savedFlashTimer.current);
+      savedFlashTimer.current = setTimeout(() => setSaveState("idle"), 1800);
+    },
+    onError: () => {
+      setSaveState("idle");
     },
   });
 
@@ -106,7 +132,6 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
     try {
       const saved: InkStroke[] = JSON.parse(note.inkStrokes || "[]");
       if (saved.length > 0) {
-        // Small delay to ensure canvas is ready
         setTimeout(() => {
           inkCanvasRef.current?.loadStrokes(saved);
           setStrokeCount(saved.length);
@@ -172,6 +197,44 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
+
+  // ── Keyboard shortcuts ────────────────────────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+
+      // Cmd+S — force save immediately
+      if (meta && e.key === "s") {
+        e.preventDefault();
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveMutation.mutate({
+          title,
+          content: editor?.getHTML() ?? "",
+          plainText: editor?.getText() ?? "",
+        });
+        return;
+      }
+
+      // D — toggle draw mode (when not typing in an input/editor)
+      if (e.key === "d" && !meta && !e.shiftKey) {
+        const tag = (e.target as HTMLElement).tagName;
+        const isTyping = tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement).isContentEditable;
+        if (!isTyping) {
+          setDrawMode((v) => !v);
+          return;
+        }
+      }
+
+      // Escape — exit draw mode
+      if (e.key === "Escape" && drawMode) {
+        setDrawMode(false);
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [drawMode, editor, title, saveMutation]);
 
   // ── Ink canvas handlers ────────────────────────────────────────────────────
   const handleStrokesChange = useCallback(
@@ -248,9 +311,13 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
   const togglePin = () => saveMutation.mutate({ isPinned: !note.isPinned });
   const notebookName = notebooks.find((nb) => nb.id === note.notebookId);
+  const isSynced = !!(note.syncStatus === "synced" && note.syncedAt);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <div
+      className="editor-root-enter"
+      style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}
+    >
 
       {/* ── Top bar ── */}
       <div style={{
@@ -279,11 +346,23 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
         <div style={{ flex: 1 }} />
 
-        {/* Save indicator */}
-        {saveMutation.isPending && (
-          <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
-            Saving…
-          </span>
+        {/* ── Save indicator ── */}
+        <SaveIndicator state={saveState} />
+
+        {/* Synced badge */}
+        {isSynced && saveState === "idle" && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span style={{
+                display: "flex", alignItems: "center", gap: 3,
+                fontFamily: "var(--font-body)", fontSize: "0.7rem",
+                color: "hsl(142 60% 38%)",
+              }}>
+                <Cloud size={12} />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>Synced to cloud</TooltipContent>
+          </Tooltip>
         )}
 
         {/* ── Draw mode toggle ── */}
@@ -304,13 +383,11 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
                 cursor: "pointer", transition: "all 0.15s ease",
               }}
             >
-              {drawMode ? <PenLine size={14} /> : <PenLine size={14} />}
-              <span style={{ display: "none", "@media (min-width: 600px)": { display: "inline" } } as any}>
-                {drawMode ? "Drawing" : "Draw"}
-              </span>
+              <PenLine size={14} />
+              <span>{drawMode ? "Drawing" : "Draw"}</span>
             </button>
           </TooltipTrigger>
-          <TooltipContent>{drawMode ? "Switch to typing (T)" : "Switch to drawing (D)"}</TooltipContent>
+          <TooltipContent>{drawMode ? "Switch to typing (Esc)" : "Switch to drawing (D)"}</TooltipContent>
         </Tooltip>
 
         {/* Pin */}
@@ -374,14 +451,14 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
       {/* ── Text formatting toolbar (type mode only) ── */}
       {!drawMode && (
-        <div className="editor-toolbar">
-          <ToolbarBtn onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive("bold")} label="Bold">
+        <div className="editor-toolbar" style={{ position: "relative" }}>
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleBold().run()} active={editor?.isActive("bold")} label="Bold (⌘B)">
             <Bold size={14} />
           </ToolbarBtn>
-          <ToolbarBtn onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive("italic")} label="Italic">
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleItalic().run()} active={editor?.isActive("italic")} label="Italic (⌘I)">
             <Italic size={14} />
           </ToolbarBtn>
-          <ToolbarBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} active={editor?.isActive("underline")} label="Underline">
+          <ToolbarBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} active={editor?.isActive("underline")} label="Underline (⌘U)">
             <UnderlineIcon size={14} />
           </ToolbarBtn>
           <ToolbarBtn onClick={() => editor?.chain().focus().toggleStrike().run()} active={editor?.isActive("strike")} label="Strikethrough">
@@ -419,6 +496,8 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
           <ToolbarBtn onClick={() => editor?.chain().focus().setHorizontalRule().run()} active={false} label="Divider">
             <Minus size={14} />
           </ToolbarBtn>
+          {/* Right fade mask — affordance for horizontal scroll */}
+          <div className="toolbar-fade-mask" aria-hidden="true" />
         </div>
       )}
 
@@ -473,7 +552,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
             value={title}
             onChange={handleTitleChange}
             onKeyDown={handleTitleKeyDown}
-            placeholder="Title"
+            placeholder="Untitled"
             className="note-title-input"
             data-testid="input-note-title"
             rows={1}
@@ -496,7 +575,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
           <>
             <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--primary))", display: "flex", alignItems: "center", gap: 4 }}>
               <PenLine size={11} />
-              Drawing mode
+              Drawing mode · Esc to exit
             </span>
             <span style={{ fontFamily: "var(--font-body)", fontSize: "0.72rem", color: "hsl(var(--ink-faint))" }}>
               {strokeCount} stroke{strokeCount !== 1 ? "s" : ""}
@@ -520,6 +599,45 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
       </div>
     </div>
   );
+}
+
+// ── Save indicator component ──────────────────────────────────────────────────
+function SaveIndicator({ state }: { state: SaveState }) {
+  if (state === "idle") return null;
+
+  if (state === "saving") {
+    return (
+      <span
+        style={{
+          display: "flex", alignItems: "center", gap: 5,
+          fontFamily: "var(--font-body)", fontSize: "0.72rem",
+          color: "hsl(var(--ink-faint))",
+          animation: "fadeIn 0.15s ease",
+        }}
+      >
+        <span className="save-dot" />
+        Saving
+      </span>
+    );
+  }
+
+  if (state === "saved") {
+    return (
+      <span
+        style={{
+          display: "flex", alignItems: "center", gap: 5,
+          fontFamily: "var(--font-body)", fontSize: "0.72rem",
+          color: "hsl(142 55% 40%)",
+          animation: "fadeIn 0.15s ease",
+        }}
+      >
+        <Check size={12} strokeWidth={2.5} />
+        Saved
+      </span>
+    );
+  }
+
+  return null;
 }
 
 // ── Basic HTML → Markdown ──────────────────────────────────────────────────
