@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/Sidebar";
 import NoteList from "@/components/NoteList";
 import Editor from "@/components/Editor";
+import SyncPage from "@/pages/SyncPage";
 import {
   PanelLeft,
   Sun,
@@ -26,6 +27,7 @@ export default function FolioApp() {
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobile, setIsMobile] = useState(false);
+  const [showSync, setShowSync] = useState(false);
 
   // Detect mobile/iPad mini
   useEffect(() => {
@@ -141,8 +143,10 @@ export default function FolioApp() {
               setSelectedNotebookId(id);
               setSearchQuery("");
               setSelectedNoteId(null);
+              setShowSync(false);
             }}
             onCollapse={() => setSidebarOpen(false)}
+            onOpenSync={() => setShowSync(true)}
           />
         </div>
 
@@ -249,9 +253,11 @@ export default function FolioApp() {
           />
         </div>
 
-        {/* Editor */}
+        {/* Editor / Sync panel */}
         <div className="editor-area" data-testid="editor-area">
-          {selectedNoteId && selectedNote ? (
+          {showSync ? (
+            <SyncPage onBack={() => setShowSync(false)} />
+          ) : selectedNoteId && selectedNote ? (
             <Editor
               key={selectedNoteId}
               note={selectedNote}

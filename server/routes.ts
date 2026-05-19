@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
 import { insertNotebookSchema, insertNoteSchema } from "@shared/schema";
+import { registerSyncRoutes } from "./syncRoutes";
 
 export function registerRoutes(httpServer: Server, app: Express) {
   // ── Notebooks ─────────────────────────────────────────────────────────────
@@ -64,6 +65,9 @@ export function registerRoutes(httpServer: Server, app: Express) {
     storage.deleteNote(parseInt(req.params.id));
     res.status(204).end();
   });
+
+  // ── Sync routes ────────────────────────────────────────────────────────────
+  registerSyncRoutes(app);
 
   return httpServer;
 }

@@ -5,13 +5,14 @@ import type { Notebook } from "@shared/schema";
 import {
   PanelLeft,
   Plus,
-  NotebookPen,
   Layers,
   MoreHorizontal,
   Pencil,
   Trash2,
   Check,
   X,
+  Cloud,
+  CloudOff,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -28,14 +29,21 @@ interface SidebarProps {
   selectedNotebookId: number | "all" | null;
   onSelectNotebook: (id: number | "all" | null) => void;
   onCollapse: () => void;
+  onOpenSync: () => void;
 }
 
-export default function Sidebar({ notebooks, selectedNotebookId, onSelectNotebook, onCollapse }: SidebarProps) {
+export default function Sidebar({ notebooks, selectedNotebookId, onSelectNotebook, onCollapse, onOpenSync }: SidebarProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmoji, setNewEmoji] = useState("📓");
+
+  const { data: syncStatus } = useQuery<{ providers: { provider: string; connected: boolean; email: string | null; lastSyncAt: string | null }[] }>({
+    queryKey: ["/api/sync/status"],
+    refetchInterval: 30000,
+  });
+  const connectedCount = syncStatus?.providers.filter((p) => p.connected).length ?? 0;
 
   const createNotebook = useMutation({
     mutationFn: () =>
@@ -264,10 +272,32 @@ export default function Sidebar({ notebooks, selectedNotebookId, onSelectNoteboo
       </div>
 
       {/* Footer */}
-      <div style={{ padding: "10px 16px", borderTop: "1px solid hsl(var(--border))", flexShrink: 0 }}>
-        <p style={{ fontFamily: "var(--font-body)", fontSize: "0.7rem", color: "hsl(var(--ink-faint))" }}>
+      <div style={{ padding: "10px 14px", borderTop: "1px solid hsl(var(--border))", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
+        <p style={{ fontFamily: "var(--font-body)", fontSize: "0.7rem", color: "hsl(var(--ink-faint))", flex: 1 }}>
           {notebooks.length} notebook{notebooks.length !== 1 ? "s" : ""}
         </p>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={onOpenSync}
+              data-testid="btn-open-sync"
+              aria-label="Cloud sync settings"
+              style={{
+                display: "flex", alignItems: "center", gap: 5,
+                padding: "5px 9px", borderRadius: 7, border: "1px solid",
+                borderColor: connectedCount > 0 ? "hsl(142 60% 45% / 0.3)" : "hsl(var(--border))",
+                background: connectedCount > 0 ? "hsl(142 60% 45% / 0.08)" : "transparent",
+                color: connectedCount > 0 ? "hsl(142 60% 32%)" : "hsl(var(--ink-faint))",
+                fontFamily: "var(--font-body)", fontSize: "0.7rem", fontWeight: 500,
+                cursor: "pointer", minHeight: 30,
+              }}
+            >
+              {connectedCount > 0 ? <Cloud size={12} /> : <CloudOff size={12} />}
+              {connectedCount > 0 ? `${connectedCount} synced` : "Sync"}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Cloud sync settings</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { eq, like, or, desc, asc } from "drizzle-orm";
-import { notebooks, notes, type Notebook, type Note, type InsertNotebook, type InsertNote } from "@shared/schema";
+import { notebooks, notes, syncTokens, type Notebook, type Note, type InsertNotebook, type InsertNote, type SyncToken, type InsertSyncToken } from "@shared/schema";
 
 const sqlite = new Database("data.db");
 const db = drizzle(sqlite);
@@ -28,11 +28,27 @@ sqlite.exec(`
   );
 `);
 
-// Migration: add ink_strokes column if it doesn't exist
-try {
-  sqlite.exec(`ALTER TABLE notes ADD COLUMN ink_strokes TEXT NOT NULL DEFAULT '[]'`);
-} catch {
-  // Column already exists — ignore
+// Migrations: add columns/tables if missing
+const migrations = [
+  `ALTER TABLE notes ADD COLUMN ink_strokes TEXT NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE notes ADD COLUMN google_file_id TEXT`,
+  `ALTER TABLE notes ADD COLUMN onedrive_file_id TEXT`,
+  `ALTER TABLE notes ADD COLUMN synced_at INTEGER`,
+  `ALTER TABLE notes ADD COLUMN sync_status TEXT DEFAULT 'local'`,
+  `CREATE TABLE IF NOT EXISTS sync_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL UNIQUE,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    expires_at INTEGER,
+    email TEXT,
+    folder_id TEXT,
+    last_sync_at INTEGER,
+    created_at INTEGER
+  )`,
+];
+for (const sql of migrations) {
+  try { sqlite.exec(sql); } catch { /* already exists */ }
 }
 
 // Seed default notebook if empty
@@ -57,6 +73,12 @@ export interface IStorage {
   updateNote(id: number, data: Partial<InsertNote>): Note | undefined;
   deleteNote(id: number): void;
   searchNotes(query: string): Note[];
+
+  // Sync tokens
+  getSyncToken(provider: string): SyncToken | undefined;
+  upsertSyncToken(data: InsertSyncToken): SyncToken;
+  deleteSyncToken(provider: string): void;
+  getAllSyncTokens(): SyncToken[];
 }
 
 export const storage: IStorage = {
@@ -115,5 +137,25 @@ export const storage: IStorage = {
       .where(or(like(notes.title, q), like(notes.plainText, q)))
       .orderBy(desc(notes.updatedAt))
       .all();
+  },
+
+  getSyncToken(provider) {
+    return db.select().from(syncTokens).where(eq(syncTokens.provider, provider)).get();
+  },
+
+  upsertSyncToken(data) {
+    const existing = db.select().from(syncTokens).where(eq(syncTokens.provider, data.provider)).get();
+    if (existing) {
+      return db.update(syncTokens).set(data).where(eq(syncTokens.provider, data.provider)).returning().get();
+    }
+    return db.insert(syncTokens).values(data).returning().get();
+  },
+
+  deleteSyncToken(provider) {
+    db.delete(syncTokens).where(eq(syncTokens.provider, provider)).run();
+  },
+
+  getAllSyncTokens() {
+    return db.select().from(syncTokens).all();
   },
 };
