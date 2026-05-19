@@ -3,7 +3,11 @@ import Database from "better-sqlite3";
 import { eq, like, or, desc, asc } from "drizzle-orm";
 import { notebooks, notes, syncTokens, type Notebook, type Note, type InsertNotebook, type InsertNote, type SyncToken, type InsertSyncToken } from "@shared/schema";
 
-const sqlite = new Database("data.db");
+// Vercel's filesystem is read-only except /tmp — use that in production
+const DB_PATH = process.env.NODE_ENV === "production" && process.env.VERCEL
+  ? "/tmp/data.db"
+  : "data.db";
+const sqlite = new Database(DB_PATH);
 const db = drizzle(sqlite);
 
 // Run migrations inline
