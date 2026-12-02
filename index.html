@@ -243,10 +243,17 @@
       s.setAttribute("data-clerk-publishable-key", cfg.publishableKey);
       s.src = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.45.0/dist/clerk.browser.js";
       s.onload = async () => {
-        clerk = window.Clerk;
-        await clerk.load();
-        clerk.addListener(() => { if (clerk.user && !appStarted) startApp(); });
-        if (clerk.user) startApp(); else showSignIn();
+        try {
+          clerk = window.Clerk;
+          if (!clerk) throw new Error("Clerk didn't start");
+          await clerk.load();
+          clerk.addListener(() => { if (clerk.user && !appStarted) startApp(); });
+          if (clerk.user) { startApp(); return; }
+          showSignIn();
+          if (clerk.status && clerk.status !== "ready") clerkError("Clerk status: " + clerk.status);
+        } catch (err) {
+          clerkError("Sign-in failed to start: " + (err && err.message ? err.message : err));
+        }
       };
       s.onerror = () => { signin.querySelector("p").textContent = "Couldn't load sign-in. Check your connection."; signin.hidden = false; };
       document.head.appendChild(s);
@@ -254,6 +261,12 @@
       signin.querySelector("p").textContent = "Couldn't reach Folio. Try again.";
       signin.hidden = false;
     });
+  }
+
+  function clerkError(msg) {
+    signin.hidden = false;
+    signin.querySelector("p").textContent = msg;
+    signin.querySelector("p").style.color = "#c0392b";
   }
 
   function showSignIn() {
@@ -987,7 +1000,17 @@
   $("shareScope").onchange = loadShares;
   $("shareAdd").onclick = addShare;
 
-  $("signInBtn").onclick = () => { if (clerk) clerk.openSignIn(); };
+  $("signInBtn").onclick = () => {
+    if (!clerk || !clerk.loaded) {
+      clerkError("Sign-in is still loading. Give it a few seconds and try again.");
+      return;
+    }
+    try {
+      clerk.openSignIn({});
+    } catch (err) {
+      clerkError("Couldn't open sign-in: " + (err && err.message ? err.message : err));
+    }
+  };
   $("signOut").onclick = async () => { await saveNow(); await clerk.signOut(); showSignIn(); };
   $("newNb").onclick = newNotebook;
 
