@@ -238,15 +238,28 @@
         signin.hidden = false;
         return;
       }
+      const CLERK_BASE = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.45.0/dist/";
+      const ui = document.createElement("script");
+      ui.src = CLERK_BASE + "ui.browser.js";
+      ui.onload = () => loadCore(cfg.publishableKey, CLERK_BASE);
+      ui.onerror = () => { clerkError("Couldn't load sign-in screens. Check your connection."); };
+      document.head.appendChild(ui);
+    }).catch(() => {
+      signin.querySelector("p").textContent = "Couldn't reach Folio. Try again.";
+      signin.hidden = false;
+    });
+  }
+
+  function loadCore(publishableKey, base) {
       const s = document.createElement("script");
       s.async = true;
-      s.setAttribute("data-clerk-publishable-key", cfg.publishableKey);
-      s.src = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.45.0/dist/clerk.browser.js";
+      s.setAttribute("data-clerk-publishable-key", publishableKey);
+      s.src = base + "clerk.browser.js";
       s.onload = async () => {
         try {
           clerk = window.Clerk;
           if (!clerk) throw new Error("Clerk didn't start");
-          await clerk.load();
+          await clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
           clerk.addListener(() => { if (clerk.user && !appStarted) startApp(); });
           if (clerk.user) { startApp(); return; }
           showSignIn();
@@ -257,10 +270,6 @@
       };
       s.onerror = () => { signin.querySelector("p").textContent = "Couldn't load sign-in. Check your connection."; signin.hidden = false; };
       document.head.appendChild(s);
-    }).catch(() => {
-      signin.querySelector("p").textContent = "Couldn't reach Folio. Try again.";
-      signin.hidden = false;
-    });
   }
 
   function clerkError(msg) {
