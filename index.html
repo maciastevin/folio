@@ -272,6 +272,11 @@
       document.head.appendChild(s);
   }
 
+  window.addEventListener("unhandledrejection", (e) => {
+    const m = e.reason && e.reason.message ? e.reason.message : String(e.reason);
+    if (!appStarted) clerkError("Sign-in error: " + m);
+  });
+
   function clerkError(msg) {
     signin.hidden = false;
     signin.querySelector("p").textContent = msg;
@@ -1015,8 +1020,14 @@
       return;
     }
     try {
+      clerkError("Opening sign-in…");
       clerk.openSignIn({});
-      if (!clerk.loaded) clerkError("Sign-in status: " + clerk.status);
+      setTimeout(() => {
+        const root = document.getElementById("clerk-components");
+        const open = root && root.innerHTML.trim().length > 0;
+        if (!open) clerkError("Clerk didn't open its sign-in window. Status: " + clerk.status + ", loaded: " + clerk.loaded);
+        else signin.hidden = true;
+      }, 2500);
     } catch (err) {
       clerkError("Couldn't open sign-in: " + (err && err.message ? err.message : err));
     }
