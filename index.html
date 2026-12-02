@@ -241,7 +241,7 @@
       const s = document.createElement("script");
       s.async = true;
       s.setAttribute("data-clerk-publishable-key", cfg.publishableKey);
-      s.src = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js";
+      s.src = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.45.0/dist/clerk.browser.js";
       s.onload = async () => {
         clerk = window.Clerk;
         await clerk.load();
