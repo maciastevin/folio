@@ -36,6 +36,7 @@
     background-position: 0 58px;
   }
   canvas { position: absolute; top: 58px; left: 0; display: block; touch-action: none; }
+  #preview { pointer-events: none; }
 
   /* table of contents */
   #tocBack { position: fixed; inset: 0; background: rgba(0,0,0,0.25); display: none; z-index: 3; }
@@ -69,6 +70,12 @@
   <div class="sep"></div>
   <button id="pen" class="on">Pen</button>
   <button id="eraser">Eraser</button>
+  <button class="shapeBtn" data-shape="rect">▭</button>
+  <button class="shapeBtn" data-shape="ellipse">◯</button>
+  <button class="shapeBtn" data-shape="line">╱</button>
+  <button class="shapeBtn" data-shape="arrow">→</button>
+  <button id="auto" title="Turn rough pen strokes into clean shapes">Auto shape</button>
+  <div class="sep"></div>
   <button class="swatch on" data-color="#1d1d1f" style="background:#1d1d1f" aria-label="Black"></button>
   <button class="swatch" data-color="#2f5bd3" style="background:#2f5bd3" aria-label="Blue"></button>
   <button class="swatch" data-color="#d1453b" style="background:#d1453b" aria-label="Red"></button>
@@ -81,7 +88,7 @@
   <button id="export">Save PNG</button>
   <span id="status">Saved</span>
 </div>
-<div id="stage" class="grid"><canvas id="c"></canvas></div>
+<div id="stage" class="grid"><canvas id="c"></canvas><canvas id="preview"></canvas></div>
 
 <div id="tocBack"></div>
 <aside id="toc" aria-label="Table of contents">
@@ -98,19 +105,26 @@
   const OLD_KEY = "folio.canvas.v2";
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
+  const previewCanvas = document.getElementById("preview");
+  const pctx = previewCanvas.getContext("2d");
   const stage = document.getElementById("stage");
   const statusEl = document.getElementById("status");
   const pageInfo = document.getElementById("pageInfo");
   const toc = document.getElementById("toc");
   const tocBack = document.getElementById("tocBack");
   const pageList = document.getElementById("pageList");
+  const autoBtn = document.getElementById("auto");
 
-  let color = "#1d1d1f", width = 3, tool = "pen";
-  let doc = { pages: [], currentId: null };
-  let current = null;          // stroke in progress
+  let color = "#1d1d1f", width = 3;
+  let tool = "pen";            // "pen" | "eraser" | "shape"
+  let shapeKind = "rect";      // "rect" | "ellipse" | "line" | "arrow"
+  let autoShape = false;
+  let doc = { pages: [], currentId: null, autoShape: false };
+  let current = null;          // stroke or shape in progress
   let activePointer = null;
   let penSeen = false;
   let saveTimer = null;
+  let statusTimer = null;
   let dpr = window.devicePixelRatio || 1;
 
   // ---------- data ----------
@@ -132,7 +146,6 @@
       if (raw) {
         doc = JSON.parse(raw);
       } else {
-        // migrate the single-page version if it exists
         const old = localStorage.getItem(OLD_KEY);
         if (old) {
           const d = JSON.parse(old);
@@ -142,6 +155,8 @@
     } catch (err) { /* corrupt data: start fresh */ }
     if (!doc.pages || !doc.pages.length) doc.pages = [newPageObj("Page 1")];
     if (!doc.pages.find((p) => p.id === doc.currentId)) doc.currentId = doc.pages[0].id;
+    autoShape = !!doc.autoShape;
+    autoBtn.classList.toggle("on", autoShape);
   }
 
   function scheduleSave() {
@@ -151,6 +166,7 @@
   }
 
   function save() {
+    doc.autoShape = autoShape;
     try {
       localStorage.setItem(KEY, JSON.stringify(doc));
       statusEl.textContent = "Saved";
@@ -159,19 +175,27 @@
     }
   }
 
+  function flash(msg) {
+    statusEl.textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { statusEl.textContent = "Saved"; }, 1500);
+  }
+
   // ---------- sizing ----------
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const w = stage.clientWidth;
     const h = Math.max(0, stage.clientHeight - 58);
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    canvas.style.width = w + "px";
-    canvas.style.height = h + "px";
+    for (const c of [canvas, previewCanvas]) {
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+      c.style.width = w + "px";
+      c.style.height = h + "px";
+    }
     rerender();
   }
 
-  // ---------- drawing ----------
+  // ---------- drawing primitives ----------
   function drawSegment(s, a, b) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -199,10 +223,43 @@
     ctx.restore();
   }
 
+  // Draw a clean shape onto context c (ink or preview).
+  function drawShape(c, s) {
+    const a = s.a, b = s.b;
+    c.save();
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.strokeStyle = s.color;
+    c.lineWidth = Math.max(1, s.width);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.beginPath();
+    if (s.kind === "rect") {
+      c.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    } else if (s.kind === "ellipse") {
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      c.ellipse(cx, cy, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
+    } else if (s.kind === "line") {
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+    } else if (s.kind === "arrow") {
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const head = Math.max(12, s.width * 4);
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - head * Math.cos(ang - Math.PI / 6), b.y - head * Math.sin(ang - Math.PI / 6));
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - head * Math.cos(ang + Math.PI / 6), b.y - head * Math.sin(ang + Math.PI / 6));
+    }
+    c.stroke();
+    c.restore();
+  }
+
   function rerender() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (const s of page().strokes) {
+      if (s.tool === "shape") { drawShape(ctx, s); continue; }
       const pts = s.points;
       if (pts.length === 1) { drawDot(s, pts[0]); continue; }
       for (let i = 1; i < pts.length; i++) drawSegment(s, pts[i - 1], pts[i]);
@@ -212,11 +269,77 @@
     updateNav();
   }
 
+  function clearPreview() {
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+  }
+
   function localPoint(e) {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 };
   }
 
+  // ---------- auto shape recognition ----------
+  function distPointSeg(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+
+  // Returns {kind, a, b} if the freehand points look like a clean shape, else null.
+  function recognize(pts) {
+    if (pts.length < 8) return null;
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const first = pts[0], last = pts[pts.length - 1];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+    }
+    const w = maxX - minX, h = maxY - minY;
+    const diag = Math.hypot(w, h);
+    if (diag < 30) return null;
+
+    // Straight line: every point close to the first-to-last segment, and the path is nearly straight.
+    const chord = Math.hypot(last.x - first.x, last.y - first.y);
+    let maxDev = 0;
+    for (const p of pts) maxDev = Math.max(maxDev, distPointSeg(p, first, last));
+    if (maxDev < Math.max(6, 0.05 * diag) && chord > 0.85 * len) {
+      return { kind: "line", a: { x: first.x, y: first.y }, b: { x: last.x, y: last.y } };
+    }
+
+    // Closed loop: start and end meet, and the path goes around the outside of its box.
+    const closed = chord < Math.max(24, 0.22 * diag) && len > 0.6 * (w + h);
+    if (!closed || w < 20 || h < 20) return null;
+
+    // Rectangle: most points sit near one of the four box edges.
+    const tol = Math.max(8, 0.08 * Math.min(w, h));
+    let near = 0;
+    for (const p of pts) {
+      const d = Math.min(Math.abs(p.x - minX), Math.abs(p.x - maxX), Math.abs(p.y - minY), Math.abs(p.y - maxY));
+      if (d < tol) near++;
+    }
+    if (near / pts.length > 0.85) {
+      return { kind: "rect", a: { x: minX, y: minY }, b: { x: maxX, y: maxY } };
+    }
+
+    // Ellipse: points sit close to the ellipse inscribed in the box.
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rx = w / 2, ry = h / 2;
+    let err = 0;
+    for (const p of pts) {
+      const r = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);
+      err += Math.abs(r - 1);
+    }
+    if (err / pts.length < 0.14) {
+      return { kind: "ellipse", a: { x: minX, y: minY }, b: { x: maxX, y: maxY } };
+    }
+    return null;
+  }
+
+  // ---------- pointer input ----------
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "touch" && penSeen) return;
     if (e.pointerType === "pen") penSeen = true;
@@ -224,12 +347,23 @@
     activePointer = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
     const p = localPoint(e);
-    current = { tool, color, width, points: [p] };
-    drawDot(current, p);
+    if (tool === "shape") {
+      current = { tool: "shape", kind: shapeKind, color, width, a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y } };
+    } else {
+      current = { tool, color, width, points: [p] };
+      drawDot(current, p);
+    }
   });
 
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerId !== activePointer || !current) return;
+    if (current.tool === "shape") {
+      const p = localPoint(e);
+      current.b = { x: p.x, y: p.y };
+      clearPreview();
+      drawShape(pctx, current);
+      return;
+    }
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     const pts = current.points;
     for (const ev of events) {
@@ -244,11 +378,34 @@
   function endStroke(e) {
     if (e.pointerId !== activePointer) return;
     activePointer = null;
-    if (current) {
-      page().strokes.push(current);
-      current = null;
+    if (!current) return;
+    const s = current;
+    current = null;
+
+    if (s.tool === "shape") {
+      clearPreview();
+      if (Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) < 4) return;   // a tap, not a shape
+      page().strokes.push(s);
+      drawShape(ctx, s);
       scheduleSave();
+      return;
     }
+
+    // Auto shape: snap rough pen strokes into clean shapes.
+    if (s.tool === "pen" && autoShape && s.points.length > 1) {
+      const found = recognize(s.points);
+      if (found) {
+        const shape = { tool: "shape", kind: found.kind, color: s.color, width: s.width, a: found.a, b: found.b };
+        page().strokes.push(shape);
+        rerender();
+        flash("Snapped to " + (found.kind === "rect" ? "rectangle" : found.kind));
+        scheduleSave();
+        return;
+      }
+    }
+
+    page().strokes.push(s);
+    scheduleSave();
   }
   canvas.addEventListener("pointerup", endStroke);
   canvas.addEventListener("pointercancel", endStroke);
@@ -349,11 +506,7 @@
       up.disabled = i === 0;
       const down = btn("↓", () => movePage(p.id, 1));
       down.disabled = i === doc.pages.length - 1;
-      acts.append(
-        up, down,
-        btn("✎", () => renamePage(p.id)),
-        btn("✕", () => deletePage(p.id), "danger")
-      );
+      acts.append(up, down, btn("✎", () => renamePage(p.id)), btn("✕", () => deletePage(p.id), "danger"));
 
       li.append(num, title, acts);
       pageList.appendChild(li);
@@ -364,19 +517,31 @@
   function closeToc() { toc.classList.remove("open"); tocBack.classList.remove("open"); }
 
   // ---------- toolbar ----------
-  function setTool(t) {
+  function setTool(t, kind) {
     tool = t;
+    if (kind) shapeKind = kind;
     document.getElementById("pen").classList.toggle("on", t === "pen");
     document.getElementById("eraser").classList.toggle("on", t === "eraser");
+    document.querySelectorAll(".shapeBtn").forEach((b) =>
+      b.classList.toggle("on", t === "shape" && b.dataset.shape === shapeKind));
   }
   document.getElementById("pen").onclick = () => setTool("pen");
   document.getElementById("eraser").onclick = () => setTool("eraser");
+  document.querySelectorAll(".shapeBtn").forEach((b) => {
+    b.onclick = () => setTool("shape", b.dataset.shape);
+  });
+
+  autoBtn.onclick = () => {
+    autoShape = !autoShape;
+    autoBtn.classList.toggle("on", autoShape);
+    scheduleSave();
+  };
 
   document.querySelectorAll(".swatch").forEach((b) => {
     b.onclick = () => {
       color = b.dataset.color;
       document.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === b));
-      setTool("pen");
+      if (tool === "eraser") setTool("pen");
     };
   });
 
@@ -447,6 +612,7 @@
   });
 
   load();
+  setTool("pen");
   resize();
 })();
 </script>
