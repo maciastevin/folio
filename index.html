@@ -1020,14 +1020,7 @@
       return;
     }
     try {
-      clerkError("Opening sign-in…");
       clerk.openSignIn({});
-      setTimeout(() => {
-        const root = document.getElementById("clerk-components");
-        const open = root && root.innerHTML.trim().length > 0;
-        if (!open) clerkError("Clerk didn't open its sign-in window. Status: " + clerk.status + ", loaded: " + clerk.loaded);
-        else signin.hidden = true;
-      }, 2500);
     } catch (err) {
       clerkError("Couldn't open sign-in: " + (err && err.message ? err.message : err));
     }
