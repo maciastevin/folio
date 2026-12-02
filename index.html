@@ -8,23 +8,25 @@
 <meta name="theme-color" content="#f7f5ef" />
 <title>Folio</title>
 <style>
-  :root { --paper: #f7f5ef; --ink: #1d1d1f; --muted: #8a8a8e; --ui: rgba(255,255,255,0.92); }
+  :root { --paper: #f7f5ef; --ink: #1d1d1f; --muted: #8a8a8e; --ui: rgba(255,255,255,0.94); --line: #e5e2d9; }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink);
     overscroll-behavior: none; }
-  #bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 8px; align-items: center;
-    flex-wrap: wrap; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top));
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: flex; gap: 8px; align-items: center;
+    padding: 0 10px; padding-top: env(safe-area-inset-top);
     background: var(--ui); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid #e5e2d9; z-index: 2; }
-  #bar button { font: inherit; font-size: 14px; padding: 7px 11px; border-radius: 9px; border: 1px solid #d9d5ca;
-    background: #fff; color: var(--ink); cursor: pointer; min-width: 40px; }
+    border-bottom: 1px solid var(--line); z-index: 2; overflow-x: auto; white-space: nowrap; }
+  #bar button { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 9px; border: 1px solid #d9d5ca;
+    background: #fff; color: var(--ink); cursor: pointer; min-width: 36px; flex-shrink: 0; }
   #bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-  #bar .sep { width: 1px; height: 22px; background: #d9d5ca; margin: 0 4px; }
-  .swatch { width: 26px; height: 26px; min-width: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
+  #bar button:disabled { opacity: 0.4; }
+  #bar .sep { width: 1px; height: 22px; background: #d9d5ca; margin: 0 2px; flex-shrink: 0; }
+  .swatch { width: 26px; height: 26px; min-width: 26px !important; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
   .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
-  #size { width: 90px; }
-  #status { font-size: 12px; color: var(--muted); margin-left: auto; }
+  #size { width: 80px; flex-shrink: 0; }
+  #pageInfo { font-size: 13px; color: var(--muted); flex-shrink: 0; }
+  #status { font-size: 12px; color: var(--muted); margin-left: auto; flex-shrink: 0; padding-left: 8px; }
   #stage { position: fixed; inset: 0; background-color: var(--paper); }
   #stage.grid {
     background-image:
@@ -34,14 +36,39 @@
     background-position: 0 58px;
   }
   canvas { position: absolute; top: 58px; left: 0; display: block; touch-action: none; }
-  :root { --bar-h: 58px; }
+
+  /* table of contents */
+  #tocBack { position: fixed; inset: 0; background: rgba(0,0,0,0.25); display: none; z-index: 3; }
+  #tocBack.open { display: block; }
+  #toc { position: fixed; top: 0; bottom: 0; left: 0; width: min(340px, 88vw); background: var(--ui);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 4;
+    transform: translateX(-105%); transition: transform 0.2s ease; display: flex; flex-direction: column;
+    border-right: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+  #toc.open { transform: translateX(0); }
+  #toc header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
+  #toc header h2 { font-size: 17px; margin: 0; font-weight: 600; }
+  #toc header button { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 9px; border: 1px solid #d9d5ca; background: #fff; cursor: pointer; }
+  #pageList { list-style: none; margin: 0; padding: 0 8px 16px; overflow-y: auto; flex: 1; }
+  #pageList li { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 10px; }
+  #pageList li.current { background: rgba(29,29,31,0.07); }
+  #pageList .num { width: 26px; color: var(--muted); font-size: 14px; text-align: right; flex-shrink: 0; }
+  #pageList .title { flex: 1; font-size: 15px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 2px; }
+  #pageList .acts { display: flex; gap: 4px; flex-shrink: 0; }
+  #pageList .acts button { font: inherit; font-size: 13px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid #d9d5ca; background: #fff; cursor: pointer; padding: 0; }
+  #pageList .acts button:disabled { opacity: 0.35; }
+  #pageList .acts button.danger { color: #c0392b; }
 </style>
 </head>
 <body>
 <div id="bar">
+  <button id="tocBtn" aria-label="Table of contents">☰</button>
+  <button id="prevPage" aria-label="Previous page">‹</button>
+  <span id="pageInfo">Page 1 of 1</span>
+  <button id="nextPage" aria-label="Next page">›</button>
+  <button id="newPage">+ Page</button>
+  <div class="sep"></div>
   <button id="pen" class="on">Pen</button>
   <button id="eraser">Eraser</button>
-  <div class="sep"></div>
   <button class="swatch on" data-color="#1d1d1f" style="background:#1d1d1f" aria-label="Black"></button>
   <button class="swatch" data-color="#2f5bd3" style="background:#2f5bd3" aria-label="Blue"></button>
   <button class="swatch" data-color="#d1453b" style="background:#d1453b" aria-label="Red"></button>
@@ -56,27 +83,87 @@
 </div>
 <div id="stage" class="grid"><canvas id="c"></canvas></div>
 
+<div id="tocBack"></div>
+<aside id="toc" aria-label="Table of contents">
+  <header>
+    <h2>Contents</h2>
+    <button id="tocClose">Done</button>
+  </header>
+  <ul id="pageList"></ul>
+</aside>
+
 <script>
 (() => {
-  const KEY = "folio.canvas.v2";
+  const KEY = "folio.doc.v3";
+  const OLD_KEY = "folio.canvas.v2";
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   const stage = document.getElementById("stage");
   const statusEl = document.getElementById("status");
+  const pageInfo = document.getElementById("pageInfo");
+  const toc = document.getElementById("toc");
+  const tocBack = document.getElementById("tocBack");
+  const pageList = document.getElementById("pageList");
 
-  let color = "#1d1d1f", width = 3, tool = "pen", showGrid = true;
-  let strokes = [];            // finished strokes: {tool, color, width, points:[{x,y,p}]}
+  let color = "#1d1d1f", width = 3, tool = "pen";
+  let doc = { pages: [], currentId: null };
   let current = null;          // stroke in progress
-  let activePointer = null;    // pointerId currently drawing
-  let penSeen = false;         // once a pen is used, ignore touch (palm rejection)
+  let activePointer = null;
+  let penSeen = false;
   let saveTimer = null;
   let dpr = window.devicePixelRatio || 1;
 
-  // ---- sizing ----
+  // ---------- data ----------
+  function uid() { return "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function newPageObj(title, strokes, showGrid) {
+    return { id: uid(), title, strokes: strokes || [], showGrid: showGrid !== false, created: Date.now() };
+  }
+
+  function page() {
+    return doc.pages.find((p) => p.id === doc.currentId) || doc.pages[0];
+  }
+
+  function pageIndex(id) { return doc.pages.findIndex((p) => p.id === id); }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        doc = JSON.parse(raw);
+      } else {
+        // migrate the single-page version if it exists
+        const old = localStorage.getItem(OLD_KEY);
+        if (old) {
+          const d = JSON.parse(old);
+          doc.pages = [newPageObj("Page 1", d.strokes, d.showGrid)];
+        }
+      }
+    } catch (err) { /* corrupt data: start fresh */ }
+    if (!doc.pages || !doc.pages.length) doc.pages = [newPageObj("Page 1")];
+    if (!doc.pages.find((p) => p.id === doc.currentId)) doc.currentId = doc.pages[0].id;
+  }
+
+  function scheduleSave() {
+    statusEl.textContent = "Saving…";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 400);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(doc));
+      statusEl.textContent = "Saved";
+    } catch (err) {
+      statusEl.textContent = "Couldn't save (storage full?)";
+    }
+  }
+
+  // ---------- sizing ----------
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const w = stage.clientWidth;
-    const h = Math.max(0, stage.clientHeight - 58);   // canvas sits below the 58px toolbar
+    const h = Math.max(0, stage.clientHeight - 58);
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
     canvas.style.width = w + "px";
@@ -84,19 +171,14 @@
     rerender();
   }
 
-  // ---- drawing ----
-  // Draw one segment of a stroke onto the ink canvas. Called incrementally.
+  // ---------- drawing ----------
   function drawSegment(s, a, b) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    if (s.tool === "eraser") {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.strokeStyle = "#000";
-    } else {
-      ctx.strokeStyle = s.color;
-    }
+    if (s.tool === "eraser") { ctx.globalCompositeOperation = "destination-out"; ctx.strokeStyle = "#000"; }
+    else { ctx.strokeStyle = s.color; }
     const pressure = b.p || 0.5;
     ctx.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
     ctx.beginPath();
@@ -109,27 +191,25 @@
   function drawDot(s, p) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (s.tool === "eraser") {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = "#000";
-    } else {
-      ctx.fillStyle = s.color;
-    }
+    if (s.tool === "eraser") { ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "#000"; }
+    else { ctx.fillStyle = s.color; }
     ctx.beginPath();
     ctx.arc(p.x, p.y, Math.max(1, s.width / 2), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Full redraw: only used on resize, undo, clear, or load.
   function rerender() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const s of strokes) {
+    for (const s of page().strokes) {
       const pts = s.points;
       if (pts.length === 1) { drawDot(s, pts[0]); continue; }
       for (let i = 1; i < pts.length; i++) drawSegment(s, pts[i - 1], pts[i]);
     }
+    stage.classList.toggle("grid", page().showGrid);
+    document.getElementById("grid").classList.toggle("on", page().showGrid);
+    updateNav();
   }
 
   function localPoint(e) {
@@ -137,9 +217,8 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 };
   }
 
-  // ---- input ----
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "touch" && penSeen) return;    // palm rejection
+    if (e.pointerType === "touch" && penSeen) return;
     if (e.pointerType === "pen") penSeen = true;
     if (activePointer !== null) return;
     activePointer = e.pointerId;
@@ -156,7 +235,6 @@
     for (const ev of events) {
       const p = localPoint(ev);
       const last = pts[pts.length - 1];
-      // skip near-duplicate points to keep strokes light
       if (Math.abs(p.x - last.x) < 0.5 && Math.abs(p.y - last.y) < 0.5) continue;
       drawSegment(current, last, p);
       pts.push(p);
@@ -167,7 +245,7 @@
     if (e.pointerId !== activePointer) return;
     activePointer = null;
     if (current) {
-      strokes.push(current);
+      page().strokes.push(current);
       current = null;
       scheduleSave();
     }
@@ -175,7 +253,117 @@
   canvas.addEventListener("pointerup", endStroke);
   canvas.addEventListener("pointercancel", endStroke);
 
-  // ---- toolbar ----
+  // ---------- pages ----------
+  function openPage(id) {
+    if (activePointer !== null) return;
+    doc.currentId = id;
+    rerender();
+    closeToc();
+    scheduleSave();
+  }
+
+  function updateNav() {
+    const i = pageIndex(doc.currentId);
+    pageInfo.textContent = "Page " + (i + 1) + " of " + doc.pages.length;
+    document.getElementById("prevPage").disabled = i <= 0;
+    document.getElementById("nextPage").disabled = i >= doc.pages.length - 1;
+  }
+
+  function addPage() {
+    if (activePointer !== null) return;
+    const idx = pageIndex(doc.currentId);
+    const p = newPageObj("Page " + (doc.pages.length + 1), [], page().showGrid);
+    doc.pages.splice(idx + 1, 0, p);
+    doc.currentId = p.id;
+    rerender();
+    scheduleSave();
+    renderToc();
+  }
+
+  function renamePage(id) {
+    const p = doc.pages.find((x) => x.id === id);
+    const name = prompt("Page name", p.title);
+    if (name && name.trim()) {
+      p.title = name.trim().slice(0, 60);
+      scheduleSave();
+      renderToc();
+    }
+  }
+
+  function movePage(id, dir) {
+    const i = pageIndex(id);
+    const j = i + dir;
+    if (j < 0 || j >= doc.pages.length) return;
+    [doc.pages[i], doc.pages[j]] = [doc.pages[j], doc.pages[i]];
+    scheduleSave();
+    renderToc();
+    updateNav();
+  }
+
+  function deletePage(id) {
+    const p = doc.pages.find((x) => x.id === id);
+    if (doc.pages.length === 1) {
+      if (!p.strokes.length) return;
+      if (!confirm("Clear this page?")) return;
+      p.strokes = [];
+      rerender();
+      scheduleSave();
+      renderToc();
+      return;
+    }
+    if (!confirm("Delete \"" + p.title + "\"? This can't be undone.")) return;
+    const i = pageIndex(id);
+    doc.pages.splice(i, 1);
+    if (doc.currentId === id) doc.currentId = doc.pages[Math.max(0, i - 1)].id;
+    rerender();
+    scheduleSave();
+    renderToc();
+  }
+
+  function renderToc() {
+    pageList.innerHTML = "";
+    doc.pages.forEach((p, i) => {
+      const li = document.createElement("li");
+      if (p.id === doc.currentId) li.classList.add("current");
+
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = (i + 1) + ".";
+
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = p.title;
+      title.onclick = () => openPage(p.id);
+
+      const acts = document.createElement("span");
+      acts.className = "acts";
+      const btn = (label, fn, cls) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.setAttribute("aria-label", label);
+        if (cls) b.className = cls;
+        b.onclick = fn;
+        return b;
+      };
+      const up = btn("↑", () => movePage(p.id, -1));
+      up.disabled = i === 0;
+      const down = btn("↓", () => movePage(p.id, 1));
+      down.disabled = i === doc.pages.length - 1;
+      acts.append(
+        up, down,
+        btn("✎", () => renamePage(p.id)),
+        btn("✕", () => deletePage(p.id), "danger")
+      );
+
+      li.append(num, title, acts);
+      pageList.appendChild(li);
+    });
+  }
+
+  function openToc() { renderToc(); toc.classList.add("open"); tocBack.classList.add("open"); }
+  function closeToc() { toc.classList.remove("open"); tocBack.classList.remove("open"); }
+
+  // ---------- toolbar ----------
   function setTool(t) {
     tool = t;
     document.getElementById("pen").classList.toggle("on", t === "pen");
@@ -194,37 +382,33 @@
 
   document.getElementById("size").oninput = (e) => { width = +e.target.value; };
 
-  function setGrid(on) {
-    showGrid = on;
-    stage.classList.toggle("grid", on);
-    document.getElementById("grid").classList.toggle("on", on);
+  document.getElementById("grid").onclick = () => {
+    page().showGrid = !page().showGrid;
+    rerender();
     scheduleSave();
-  }
-  document.getElementById("grid").onclick = () => setGrid(!showGrid);
+  };
 
   document.getElementById("undo").onclick = () => {
     if (activePointer !== null) return;
-    const s = strokes.pop();
-    if (s) { rerender(); scheduleSave(); }
+    if (page().strokes.pop()) { rerender(); scheduleSave(); }
   };
 
   document.getElementById("clear").onclick = () => {
-    if (!strokes.length) return;
-    if (!confirm("Clear the whole page?")) return;
-    strokes = [];
+    if (!page().strokes.length) return;
+    if (!confirm("Clear this page?")) return;
+    page().strokes = [];
     rerender();
     scheduleSave();
   };
 
   document.getElementById("export").onclick = () => {
-    // Compose paper + grid + ink into one PNG for saving.
     const w = canvas.width, h = canvas.height;
     const out = document.createElement("canvas");
     out.width = w; out.height = h;
     const o = out.getContext("2d");
     o.fillStyle = "#f7f5ef";
     o.fillRect(0, 0, w, h);
-    if (showGrid) {
+    if (page().showGrid) {
       o.strokeStyle = "rgba(60,90,130,0.13)";
       o.lineWidth = dpr;
       const step = 28 * dpr;
@@ -236,38 +420,22 @@
     o.drawImage(canvas, 0, 0);
     const a = document.createElement("a");
     a.href = out.toDataURL("image/png");
-    a.download = "folio.png";
+    a.download = page().title.replace(/[^\w\- ]+/g, "") + ".png";
     document.body.appendChild(a); a.click(); a.remove();
   };
 
-  // ---- persistence ----
-  function scheduleSave() {
-    statusEl.textContent = "Saving…";
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 400);
-  }
-
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ strokes, showGrid }));
-      statusEl.textContent = "Saved";
-    } catch (err) {
-      statusEl.textContent = "Couldn't save (storage full?)";
-    }
-  }
-
-  function load() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const data = JSON.parse(raw);
-        strokes = data.strokes || [];
-        showGrid = data.showGrid !== false;
-      }
-    } catch (err) { /* ignore corrupt data */ }
-    stage.classList.toggle("grid", showGrid);
-    document.getElementById("grid").classList.toggle("on", showGrid);
-  }
+  document.getElementById("tocBtn").onclick = openToc;
+  document.getElementById("tocClose").onclick = closeToc;
+  tocBack.onclick = closeToc;
+  document.getElementById("prevPage").onclick = () => {
+    const i = pageIndex(doc.currentId);
+    if (i > 0) openPage(doc.pages[i - 1].id);
+  };
+  document.getElementById("nextPage").onclick = () => {
+    const i = pageIndex(doc.currentId);
+    if (i < doc.pages.length - 1) openPage(doc.pages[i + 1].id);
+  };
+  document.getElementById("newPage").onclick = addPage;
 
   window.addEventListener("resize", resize);
   window.addEventListener("keydown", (e) => {
@@ -275,6 +443,7 @@
       e.preventDefault();
       document.getElementById("undo").click();
     }
+    if (e.key === "Escape") closeToc();
   });
 
   load();
