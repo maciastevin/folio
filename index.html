@@ -9,7 +9,7 @@
 <title>Folio</title>
 <style>
   :root { --paper: #f7f5ef; --ink: #1d1d1f; --muted: #8a8a8e; --ui: rgba(255,255,255,0.92); }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink);
     overscroll-behavior: none; }
@@ -21,12 +21,20 @@
     background: #fff; color: var(--ink); cursor: pointer; min-width: 40px; }
   #bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   #bar .sep { width: 1px; height: 22px; background: #d9d5ca; margin: 0 4px; }
-  .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
+  .swatch { width: 26px; height: 26px; min-width: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
   .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
   #size { width: 90px; }
   #status { font-size: 12px; color: var(--muted); margin-left: auto; }
-  #stage { position: fixed; inset: 0; padding-top: 58px; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #stage { position: fixed; inset: 0; background-color: var(--paper); }
+  #stage.grid {
+    background-image:
+      linear-gradient(rgba(60,90,130,0.13) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(60,90,130,0.13) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-position: 0 58px;
+  }
+  canvas { position: absolute; top: 58px; left: 0; display: block; touch-action: none; }
+  :root { --bar-h: 58px; }
 </style>
 </head>
 <body>
@@ -46,99 +54,82 @@
   <button id="export">Save PNG</button>
   <span id="status">Saved</span>
 </div>
-<div id="stage"><canvas id="c"></canvas></div>
+<div id="stage" class="grid"><canvas id="c"></canvas></div>
 
 <script>
 (() => {
-  const KEY = "folio.canvas.v1";
+  const KEY = "folio.canvas.v2";
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   const stage = document.getElementById("stage");
   const statusEl = document.getElementById("status");
 
   let color = "#1d1d1f", width = 3, tool = "pen", showGrid = true;
-  let strokes = [];        // {tool, color, width, points:[{x,y,p}]}
-  let current = null;
-  let undone = [];
-  let penSeen = false;     // once a pen is used, ignore touch (palm rejection)
-  let activePointer = null;
+  let strokes = [];            // finished strokes: {tool, color, width, points:[{x,y,p}]}
+  let current = null;          // stroke in progress
+  let activePointer = null;    // pointerId currently drawing
+  let penSeen = false;         // once a pen is used, ignore touch (palm rejection)
   let saveTimer = null;
+  let dpr = window.devicePixelRatio || 1;
 
+  // ---- sizing ----
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = stage.clientWidth, h = stage.clientHeight;
+    dpr = window.devicePixelRatio || 1;
+    const w = stage.clientWidth;
+    const h = Math.max(0, stage.clientHeight - 58);   // canvas sits below the 58px toolbar
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
     canvas.style.width = w + "px";
     canvas.style.height = h + "px";
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    redraw();
+    rerender();
   }
 
-  function drawGrid(w, h) {
-    const step = 28;
+  // ---- drawing ----
+  // Draw one segment of a stroke onto the ink canvas. Called incrementally.
+  function drawSegment(s, a, b) {
     ctx.save();
-    ctx.strokeStyle = "rgba(60,90,130,0.13)";
-    ctx.lineWidth = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (s.tool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.strokeStyle = "#000";
+    } else {
+      ctx.strokeStyle = s.color;
+    }
+    const pressure = b.p || 0.5;
+    ctx.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
     ctx.beginPath();
-    for (let x = 0.5; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-    for (let y = 0.5; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawStroke(c, s) {
-    const pts = s.points;
-    if (!pts.length) return;
-    c.save();
-    c.lineCap = "round";
-    c.lineJoin = "round";
+  function drawDot(s, p) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (s.tool === "eraser") {
-      c.globalCompositeOperation = "destination-out";
-      c.strokeStyle = "#000";
-      c.fillStyle = "#000";
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000";
     } else {
-      c.strokeStyle = s.color;
-      c.fillStyle = s.color;
+      ctx.fillStyle = s.color;
     }
-    if (pts.length === 1) {
-      c.beginPath();
-      c.arc(pts[0].x, pts[0].y, s.width / 2, 0, Math.PI * 2);
-      c.fill();
-    } else {
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i];
-        const pressure = b.p || 0.5;
-        c.beginPath();
-        c.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
-        c.moveTo(a.x, a.y);
-        c.lineTo(b.x, b.y);
-        c.stroke();
-      }
-    }
-    c.restore();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1, s.width / 2), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
-  function redraw() {
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
+  // Full redraw: only used on resize, undo, clear, or load.
+  function rerender() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#f7f5ef";
-    ctx.fillRect(0, 0, w, h);
-    if (showGrid) drawGrid(w, h);
-
-    // Ink goes on its own layer so the eraser only cuts ink, not paper or grid.
-    const layer = document.createElement("canvas");
-    layer.width = canvas.width;
-    layer.height = canvas.height;
-    const lctx = layer.getContext("2d");
-    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const all = current ? strokes.concat([current]) : strokes;
-    for (const s of all) drawStroke(lctx, s);
-    ctx.drawImage(layer, 0, 0, w, h);
+    for (const s of strokes) {
+      const pts = s.points;
+      if (pts.length === 1) { drawDot(s, pts[0]); continue; }
+      for (let i = 1; i < pts.length; i++) drawSegment(s, pts[i - 1], pts[i]);
+    }
   }
 
   function localPoint(e) {
@@ -146,38 +137,50 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 };
   }
 
+  // ---- input ----
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "touch" && penSeen) return;      // palm rejection
+    if (e.pointerType === "touch" && penSeen) return;    // palm rejection
     if (e.pointerType === "pen") penSeen = true;
     if (activePointer !== null) return;
     activePointer = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
-    undone = [];
-    current = { tool, color, width, points: [localPoint(e)] };
-    redraw();
+    const p = localPoint(e);
+    current = { tool, color, width, points: [p] };
+    drawDot(current, p);
   });
 
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerId !== activePointer || !current) return;
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    for (const ev of events) current.points.push(localPoint(ev));
-    redraw();
+    const pts = current.points;
+    for (const ev of events) {
+      const p = localPoint(ev);
+      const last = pts[pts.length - 1];
+      // skip near-duplicate points to keep strokes light
+      if (Math.abs(p.x - last.x) < 0.5 && Math.abs(p.y - last.y) < 0.5) continue;
+      drawSegment(current, last, p);
+      pts.push(p);
+    }
   });
 
   function endStroke(e) {
     if (e.pointerId !== activePointer) return;
     activePointer = null;
-    if (current) { strokes.push(current); current = null; scheduleSave(); redraw(); }
+    if (current) {
+      strokes.push(current);
+      current = null;
+      scheduleSave();
+    }
   }
   canvas.addEventListener("pointerup", endStroke);
   canvas.addEventListener("pointercancel", endStroke);
 
+  // ---- toolbar ----
   function setTool(t) {
     tool = t;
     document.getElementById("pen").classList.toggle("on", t === "pen");
     document.getElementById("eraser").classList.toggle("on", t === "eraser");
   }
-
   document.getElementById("pen").onclick = () => setTool("pen");
   document.getElementById("eraser").onclick = () => setTool("eraser");
 
@@ -191,32 +194,53 @@
 
   document.getElementById("size").oninput = (e) => { width = +e.target.value; };
 
-  document.getElementById("grid").onclick = (e) => {
-    showGrid = !showGrid;
-    e.target.classList.toggle("on", showGrid);
-    redraw();
+  function setGrid(on) {
+    showGrid = on;
+    stage.classList.toggle("grid", on);
+    document.getElementById("grid").classList.toggle("on", on);
     scheduleSave();
-  };
+  }
+  document.getElementById("grid").onclick = () => setGrid(!showGrid);
 
   document.getElementById("undo").onclick = () => {
+    if (activePointer !== null) return;
     const s = strokes.pop();
-    if (s) { undone.push(s); redraw(); scheduleSave(); }
+    if (s) { rerender(); scheduleSave(); }
   };
 
   document.getElementById("clear").onclick = () => {
     if (!strokes.length) return;
     if (!confirm("Clear the whole page?")) return;
-    strokes = []; undone = [];
-    redraw(); scheduleSave();
+    strokes = [];
+    rerender();
+    scheduleSave();
   };
 
   document.getElementById("export").onclick = () => {
-    const url = canvas.toDataURL("image/png");
+    // Compose paper + grid + ink into one PNG for saving.
+    const w = canvas.width, h = canvas.height;
+    const out = document.createElement("canvas");
+    out.width = w; out.height = h;
+    const o = out.getContext("2d");
+    o.fillStyle = "#f7f5ef";
+    o.fillRect(0, 0, w, h);
+    if (showGrid) {
+      o.strokeStyle = "rgba(60,90,130,0.13)";
+      o.lineWidth = dpr;
+      const step = 28 * dpr;
+      o.beginPath();
+      for (let x = 0; x < w; x += step) { o.moveTo(x, 0); o.lineTo(x, h); }
+      for (let y = 0; y < h; y += step) { o.moveTo(0, y); o.lineTo(w, y); }
+      o.stroke();
+    }
+    o.drawImage(canvas, 0, 0);
     const a = document.createElement("a");
-    a.href = url; a.download = "folio.png";
+    a.href = out.toDataURL("image/png");
+    a.download = "folio.png";
     document.body.appendChild(a); a.click(); a.remove();
   };
 
+  // ---- persistence ----
   function scheduleSave() {
     statusEl.textContent = "Saving…";
     clearTimeout(saveTimer);
@@ -239,9 +263,10 @@
         const data = JSON.parse(raw);
         strokes = data.strokes || [];
         showGrid = data.showGrid !== false;
-        document.getElementById("grid").classList.toggle("on", showGrid);
       }
     } catch (err) { /* ignore corrupt data */ }
+    stage.classList.toggle("grid", showGrid);
+    document.getElementById("grid").classList.toggle("on", showGrid);
   }
 
   window.addEventListener("resize", resize);
