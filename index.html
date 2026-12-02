@@ -238,7 +238,7 @@
         signin.hidden = false;
         return;
       }
-      const CLERK_BASE = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.45.0/dist/";
+      const CLERK_BASE = "/clerk/";
       const ui = document.createElement("script");
       ui.src = CLERK_BASE + "ui.browser.js";
       ui.onload = () => loadCore(cfg.publishableKey, CLERK_BASE);
@@ -1010,12 +1010,13 @@
   $("shareAdd").onclick = addShare;
 
   $("signInBtn").onclick = () => {
-    if (!clerk || !clerk.loaded) {
+    if (!clerk) {
       clerkError("Sign-in is still loading. Give it a few seconds and try again.");
       return;
     }
     try {
       clerk.openSignIn({});
+      if (!clerk.loaded) clerkError("Sign-in status: " + clerk.status);
     } catch (err) {
       clerkError("Couldn't open sign-in: " + (err && err.message ? err.message : err));
     }
