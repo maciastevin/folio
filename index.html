@@ -299,6 +299,8 @@
   function setEditor(on) {
     inEditor = on;
     document.body.classList.toggle("editor", on);
+    // The canvas was sized while hidden (0 × 0), so size it again now that the editor shows.
+    if (on) resize();
   }
 
   // ---------- home ----------
