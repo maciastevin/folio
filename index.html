@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Folio" />
+<meta name="theme-color" content="#f7f5ef" />
+<title>Folio</title>
+<style>
+  :root { --paper: #f7f5ef; --ink: #1d1d1f; --muted: #8a8a8e; --ui: rgba(255,255,255,0.92); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink);
+    overscroll-behavior: none; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 8px; align-items: center;
+    flex-wrap: wrap; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top));
+    background: var(--ui); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid #e5e2d9; z-index: 2; }
+  #bar button { font: inherit; font-size: 14px; padding: 7px 11px; border-radius: 9px; border: 1px solid #d9d5ca;
+    background: #fff; color: var(--ink); cursor: pointer; min-width: 40px; }
+  #bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #bar .sep { width: 1px; height: 22px; background: #d9d5ca; margin: 0 4px; }
+  .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
+  .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+  #size { width: 90px; }
+  #status { font-size: 12px; color: var(--muted); margin-left: auto; }
+  #stage { position: fixed; inset: 0; padding-top: 58px; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="pen" class="on">Pen</button>
+  <button id="eraser">Eraser</button>
+  <div class="sep"></div>
+  <button class="swatch on" data-color="#1d1d1f" style="background:#1d1d1f" aria-label="Black"></button>
+  <button class="swatch" data-color="#2f5bd3" style="background:#2f5bd3" aria-label="Blue"></button>
+  <button class="swatch" data-color="#d1453b" style="background:#d1453b" aria-label="Red"></button>
+  <button class="swatch" data-color="#2e8b57" style="background:#2e8b57" aria-label="Green"></button>
+  <input id="size" type="range" min="1" max="24" value="3" aria-label="Line width" />
+  <div class="sep"></div>
+  <button id="grid" class="on">Grid</button>
+  <button id="undo">Undo</button>
+  <button id="clear">Clear</button>
+  <button id="export">Save PNG</button>
+  <span id="status">Saved</span>
+</div>
+<div id="stage"><canvas id="c"></canvas></div>
+
+<script>
+(() => {
+  const KEY = "folio.canvas.v1";
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const stage = document.getElementById("stage");
+  const statusEl = document.getElementById("status");
+
+  let color = "#1d1d1f", width = 3, tool = "pen", showGrid = true;
+  let strokes = [];        // {tool, color, width, points:[{x,y,p}]}
+  let current = null;
+  let undone = [];
+  let penSeen = false;     // once a pen is used, ignore touch (palm rejection)
+  let activePointer = null;
+  let saveTimer = null;
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redraw();
+  }
+
+  function drawGrid(w, h) {
+    const step = 28;
+    ctx.save();
+    ctx.strokeStyle = "rgba(60,90,130,0.13)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0.5; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0.5; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStroke(c, s) {
+    const pts = s.points;
+    if (!pts.length) return;
+    c.save();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    if (s.tool === "eraser") {
+      c.globalCompositeOperation = "destination-out";
+      c.strokeStyle = "#000";
+      c.fillStyle = "#000";
+    } else {
+      c.strokeStyle = s.color;
+      c.fillStyle = s.color;
+    }
+    if (pts.length === 1) {
+      c.beginPath();
+      c.arc(pts[0].x, pts[0].y, s.width / 2, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const pressure = b.p || 0.5;
+        c.beginPath();
+        c.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  function redraw() {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#f7f5ef";
+    ctx.fillRect(0, 0, w, h);
+    if (showGrid) drawGrid(w, h);
+
+    // Ink goes on its own layer so the eraser only cuts ink, not paper or grid.
+    const layer = document.createElement("canvas");
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    const lctx = layer.getContext("2d");
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const all = current ? strokes.concat([current]) : strokes;
+    for (const s of all) drawStroke(lctx, s);
+    ctx.drawImage(layer, 0, 0, w, h);
+  }
+
+  function localPoint(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch" && penSeen) return;      // palm rejection
+    if (e.pointerType === "pen") penSeen = true;
+    if (activePointer !== null) return;
+    activePointer = e.pointerId;
+    canvas.setPointerCapture(e.pointerId);
+    undone = [];
+    current = { tool, color, width, points: [localPoint(e)] };
+    redraw();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== activePointer || !current) return;
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of events) current.points.push(localPoint(ev));
+    redraw();
+  });
+
+  function endStroke(e) {
+    if (e.pointerId !== activePointer) return;
+    activePointer = null;
+    if (current) { strokes.push(current); current = null; scheduleSave(); redraw(); }
+  }
+  canvas.addEventListener("pointerup", endStroke);
+  canvas.addEventListener("pointercancel", endStroke);
+
+  function setTool(t) {
+    tool = t;
+    document.getElementById("pen").classList.toggle("on", t === "pen");
+    document.getElementById("eraser").classList.toggle("on", t === "eraser");
+  }
+
+  document.getElementById("pen").onclick = () => setTool("pen");
+  document.getElementById("eraser").onclick = () => setTool("eraser");
+
+  document.querySelectorAll(".swatch").forEach((b) => {
+    b.onclick = () => {
+      color = b.dataset.color;
+      document.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === b));
+      setTool("pen");
+    };
+  });
+
+  document.getElementById("size").oninput = (e) => { width = +e.target.value; };
+
+  document.getElementById("grid").onclick = (e) => {
+    showGrid = !showGrid;
+    e.target.classList.toggle("on", showGrid);
+    redraw();
+    scheduleSave();
+  };
+
+  document.getElementById("undo").onclick = () => {
+    const s = strokes.pop();
+    if (s) { undone.push(s); redraw(); scheduleSave(); }
+  };
+
+  document.getElementById("clear").onclick = () => {
+    if (!strokes.length) return;
+    if (!confirm("Clear the whole page?")) return;
+    strokes = []; undone = [];
+    redraw(); scheduleSave();
+  };
+
+  document.getElementById("export").onclick = () => {
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url; a.download = "folio.png";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  function scheduleSave() {
+    statusEl.textContent = "Saving…";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 400);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ strokes, showGrid }));
+      statusEl.textContent = "Saved";
+    } catch (err) {
+      statusEl.textContent = "Couldn't save (storage full?)";
+    }
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        strokes = data.strokes || [];
+        showGrid = data.showGrid !== false;
+        document.getElementById("grid").classList.toggle("on", showGrid);
+      }
+    } catch (err) { /* ignore corrupt data */ }
+  }
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      document.getElementById("undo").click();
+    }
+  });
+
+  load();
+  resize();
+})();
+</script>
+</body>
+</html>
