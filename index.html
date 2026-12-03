@@ -131,7 +131,8 @@
     background-size: 28px 28px;
     background-position: 0 0;
   }
-  canvas { position: absolute; top: 0; left: 0; display: block; touch-action: none; }
+  canvas { position: absolute; top: 0; left: 0; display: block; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+  #stage { -webkit-touch-callout: none; touch-action: none; }
   #preview { pointer-events: none; }
   #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
     padding: 24px; color: var(--stone); font-size: 15px; pointer-events: none; }
@@ -295,6 +296,7 @@
   let current = null, activePointer = null, penSeen = false;
   let dpr = window.devicePixelRatio || 1;
   let inEditor = false;
+  let lastInk = 0;
 
   // What's open right now
   const state = {
@@ -591,7 +593,7 @@
     state.dirty = true;
     statusEl.textContent = "Saving…";
     clearTimeout(state.saveTimer);
-    state.saveTimer = setTimeout(saveNow, 600);
+    state.saveTimer = setTimeout(saveNow, 1500);
   }
 
   async function saveNow() {
@@ -599,26 +601,32 @@
     if (!state.dirty || !state.page || !canEdit()) return;
     const p = state.page;
     state.dirty = false;
+    state.saving = true;
     try {
       const r = await api("POST", "savePage", {}, {
         id: p.id, title: p.title, strokes: p.strokes, show_grid: p.show_grid,
       });
-      p.updated_at = r.updated_at;
+      p.updated_at = Math.max(p.updated_at || 0, Number(r.updated_at) || 0);
       if (!state.dirty) statusEl.textContent = "Saved";
     } catch (e) {
       state.dirty = true;
       statusEl.textContent = "Not saved. Retrying…";
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(saveNow, 4000);
+    } finally {
+      state.saving = false;
     }
   }
 
   // Pull changes made on other devices or by other people.
   async function poll() {
-    if (!inEditor || !state.page || state.dirty || activePointer !== null || document.hidden) return;
+    // Don't pull while the pen is down, while there are unsaved strokes, or while a save is in flight.
+    if (!inEditor || !state.page || state.dirty || state.saving || activePointer !== null || document.hidden) return;
+    // Recently drew: wait for a pause before checking other devices, so the page never redraws mid-thought.
+    if (Date.now() - lastInk < 3000) return;
     try {
       const data = await api("GET", "page", { id: state.page.id });
-      if (state.dirty || activePointer !== null) return;
+      if (state.dirty || state.saving || activePointer !== null || Date.now() - lastInk < 3000) return;
       const p = data.page;
       state.page.permission = data.permission;
       if (Number(p.updated_at) > state.page.updated_at) {
@@ -634,10 +642,17 @@
   }
 
   // ---------- sizing ----------
+  let pendingResize = false;
   function resize() {
-    dpr = window.devicePixelRatio || 1;
+    // Resizing wipes the canvas, so never do it in the middle of a stroke.
+    if (activePointer !== null) { pendingResize = true; return; }
+    pendingResize = false;
     const w = stage.clientWidth;
     const h = stage.clientHeight;
+    const newDpr = window.devicePixelRatio || 1;
+    if (w === 0 || h === 0) return;
+    if (canvas.width === Math.floor(w * newDpr) && canvas.height === Math.floor(h * newDpr) && newDpr === dpr) return;
+    dpr = newDpr;
     for (const c of [canvas, previewCanvas]) {
       c.width = Math.floor(w * dpr);
       c.height = Math.floor(h * dpr);
@@ -733,7 +748,12 @@
 
   function localPoint(e) {
     const r = canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 };
+    const round = (v) => Math.round(v * 10) / 10;
+    return {
+      x: round(e.clientX - r.left),
+      y: round(e.clientY - r.top),
+      p: e.pressure > 0 ? Math.round(e.pressure * 100) / 100 : 0.5,
+    };
   }
 
   // ---------- auto shape ----------
@@ -789,12 +809,29 @@
   }
 
   // ---------- pointer input ----------
+  // iPad Safari: stop Scribble (Pencil handwriting-to-text), scrolling and zoom from
+  // grabbing the pen mid-stroke. Without this Safari cancels the stroke partway through.
+  const blockTouch = (e) => { if (e.cancelable) e.preventDefault(); };
+  for (const t of ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange"]) {
+    canvas.addEventListener(t, blockTouch, { passive: false });
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (!canEdit()) return;
     if (e.pointerType === "touch" && penSeen) return;
-    if (e.pointerType === "pen") penSeen = true;
+    if (e.pointerType === "pen") {
+      penSeen = true;
+      // A palm touched down first: drop that stroke and let the pen draw.
+      if (activePointer !== null && current && current.pointerType === "touch") {
+        current = null;
+        activePointer = null;
+        clearPreview();
+        rerender();
+      }
+    }
     if (activePointer !== null) return;
     activePointer = e.pointerId;
+    lastInk = Date.now();
     canvas.setPointerCapture(e.pointerId);
     const p = localPoint(e);
     if (tool === "shape") {
@@ -803,6 +840,7 @@
       current = { tool, color, width, points: [p] };
       drawDot(current, p);
     }
+    Object.defineProperty(current, "pointerType", { value: e.pointerType, enumerable: false });
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -828,6 +866,8 @@
   function endStroke(e) {
     if (e.pointerId !== activePointer) return;
     activePointer = null;
+    lastInk = Date.now();
+    if (pendingResize) setTimeout(resize, 0);
     if (!current || !state.page) { current = null; return; }
     const s = current;
     current = null;
@@ -853,8 +893,9 @@
       }
     }
 
+    // The stroke is already on screen, so skip a full redraw (which stalls on busy pages).
     state.page.strokes.push(s);
-    rerender();
+    hint.hidden = true;
     scheduleSave();
   }
   canvas.addEventListener("pointerup", endStroke);
