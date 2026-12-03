@@ -5,182 +5,275 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Folio" />
-<meta name="theme-color" content="#f7f5ef" />
+<meta name="theme-color" content="#ffffff" />
+<meta name="color-scheme" content="light" />
 <title>Folio</title>
 <style>
-  :root { --paper: #f7f5ef; --ink: #1d1d1f; --muted: #8a8a8e; --ui: rgba(255,255,255,0.94); --line: #e5e2d9; --danger: #c0392b; }
+  /* Tokens from DESIGN.md */
+  :root {
+    --canvas: #ffffff; --surface: #f6f5f4; --surface-soft: #fafaf9;
+    --hair: #e5e3df; --hair-soft: #ede9e4; --hair-strong: #c8c4be;
+    --ink: #1a1a1a; --slate: #5d5b54; --stone: #a4a097;
+    --accent: #5645d4; --accent-press: #4534b3; --accent-tint: rgba(86, 69, 212, 0.08);
+    --error: #e03131;
+  }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
-  html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--ink);
-    overscroll-behavior: none; }
+  html, body { margin: 0; height: 100%; background: var(--canvas); overflow: hidden; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    font-size: 16px; line-height: 1.5; overscroll-behavior: none; }
   [hidden] { display: none !important; }
-  button { font: inherit; cursor: pointer; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input, select { -webkit-user-select: text; user-select: text; }
 
-  /* sign-in and home */
-  #signin, #home { position: fixed; inset: 0; overflow-y: auto; padding: calc(16px + env(safe-area-inset-top)) 18px 24px; }
-  #signin { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
-  #signin h1 { margin: 0; font-size: 28px; }
-  #signin p { color: var(--muted); margin: 0 0 8px; max-width: 320px; }
-  .primary { background: var(--ink); color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font-size: 16px; }
-  #home header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-  #home h1 { margin: 0; font-size: 26px; }
-  #home header .row { display: flex; gap: 8px; }
-  .btn { font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 9px; border: 1px solid #d9d5ca; background: #fff; color: var(--ink); }
-  .btn.danger { color: var(--danger); }
-  .section { margin-top: 18px; }
-  .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
-  .item { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
-  .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .sub { font-size: 12px; color: var(--muted); }
-  .item .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  /* buttons */
+  .btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--hair-strong); background: #fff;
+    color: var(--ink); font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: var(--surface); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-press); }
+  .btn.text { border-color: transparent; background: transparent; color: var(--slate); padding: 0 8px; }
+  .btn.text:hover { color: var(--ink); background: var(--surface); }
+  .btn.danger { color: var(--error); }
+  .btn:disabled { opacity: 0.4; }
 
-  /* editor */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: flex; gap: 8px; align-items: center;
-    padding: 0 10px; padding-top: env(safe-area-inset-top);
-    background: var(--ui); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--line); z-index: 2; overflow-x: auto; white-space: nowrap; }
-  #bar button { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 9px; border: 1px solid #d9d5ca;
-    background: #fff; color: var(--ink); min-width: 36px; flex-shrink: 0; }
-  #bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-  #bar button:disabled { opacity: 0.4; }
-  #bar .sep { width: 1px; height: 22px; background: #d9d5ca; margin: 0 2px; flex-shrink: 0; }
-  .swatch { width: 26px; height: 26px; min-width: 26px !important; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d9d5ca; padding: 0; }
-  .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
-  #size { width: 80px; flex-shrink: 0; }
-  #pageInfo { font-size: 13px; color: var(--muted); flex-shrink: 0; }
-  #status { font-size: 12px; color: var(--muted); margin-left: auto; flex-shrink: 0; padding-left: 8px; }
-  #stage { position: fixed; inset: 0; background-color: var(--paper); }
+  /* sign-in */
+  #signin { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 24px; text-align: center; background: var(--canvas); }
+  #signin h1 { margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -1px; }
+  #signin p { margin: 0 0 12px; max-width: 340px; color: var(--slate); }
+  #signin p.error { color: var(--error); }
+  #signin .btn.primary { height: 40px; padding: 0 20px; font-size: 15px; }
+
+  /* notebooks home */
+  #home { position: fixed; inset: 0; overflow-y: auto; background: var(--canvas); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 24px 56px; }
+  .homebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+  .homebar h1 { margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -0.5px; line-height: 1.2; }
+  .homebar .acts { display: flex; gap: 8px; }
+  .section { margin-top: 32px; }
+  .section h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--slate); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--hair); }
+  .row .open { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .row .open:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+  .row .name { display: block; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .meta { display: block; font-size: 14px; color: var(--slate); }
+  .row .acts { display: flex; gap: 4px; flex-shrink: 0; }
+  .empty { padding: 32px 0 8px; }
+  .empty h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; color: var(--ink); }
+  .empty p { margin: 0 0 16px; color: var(--slate); max-width: 460px; }
+  .notice { color: var(--slate); padding: 16px 0; }
+
+  /* editor shell: sidebar + main */
+  #app { position: fixed; inset: 0; display: none; background: var(--canvas); }
+  body.editor #app { display: flex; }
+
+  #toc { width: 248px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--surface-soft);
+    border-right: 1px solid var(--hair); padding-top: env(safe-area-inset-top); }
+  .side-head { padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 4px; }
+  .side-head .top { display: flex; align-items: center; justify-content: space-between; }
+  #sideTitle { margin: 4px 8px 8px; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pageList { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; flex: 1; }
+  #pageList li { display: flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px 0 8px; border-radius: 6px; }
+  #pageList li.current { background: #fff; box-shadow: inset 0 0 0 1px var(--hair); }
+  #pageList li:hover { background: var(--surface); }
+  #pageList li.current:hover { background: #fff; }
+  #pageList .title { flex: 1; min-width: 0; padding: 6px 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  #pageList li.current .title { color: var(--ink); }
+  #pageList .acts { display: flex; gap: 0; flex-shrink: 0; }
+  #pageList .acts button { width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--stone); font-size: 13px; padding: 0; }
+  #pageList .acts button:hover { color: var(--ink); background: var(--surface); }
+  #pageList .acts button:disabled { opacity: 0.3; }
+  #pageList .acts button.danger:hover { color: var(--error); }
+  .side-foot { padding: 8px; border-top: 1px solid var(--hair); }
+  .side-foot .btn { width: 100%; justify-content: flex-start; }
+  #tocBack { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.18); display: none; z-index: 3; }
+  #tocBack.open { display: block; }
+  #tocClose { display: none; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  #bar { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--hair); background: var(--canvas); }
+  #tocBtn { display: none; }
+  .crumb { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; }
+  #crumbNb { color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+  .crumb .sep-slash { color: var(--stone); }
+  #pageInfo { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .bar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  #status { font-size: 13px; color: var(--stone); white-space: nowrap; }
+  .viewonly { display: none; font-size: 13px; color: var(--slate); border: 1px solid var(--hair-strong); border-radius: 999px; padding: 2px 10px; }
+  body.readonly .viewonly { display: inline-block; }
+  #prevPage, #nextPage { display: none; }
+
+  /* floating tool bar over the page */
+  #tools { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center;
+    gap: 2px; padding: 4px; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; background: #fff;
+    border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.05); }
+  #tools::-webkit-scrollbar { display: none; }
+  .tool { height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink);
+    font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tool:hover { background: var(--surface); }
+  .tool.on { background: var(--accent-tint); color: var(--accent); }
+  .tool:disabled { opacity: 0.4; }
+  .tools-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--hair); flex-shrink: 0; }
+  .swatch { width: 20px; height: 20px; min-width: 20px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--hair-strong); flex-shrink: 0; }
+  .swatch.on { box-shadow: 0 0 0 2px var(--accent); }
+  #size { width: 72px; flex-shrink: 0; margin: 0 6px; accent-color: var(--accent); }
+  body.readonly .edit { display: none !important; }
+
+  /* page */
+  #stage { flex: 1; position: relative; overflow: hidden; background: var(--canvas); }
   #stage.grid {
     background-image:
-      linear-gradient(rgba(60,90,130,0.13) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(60,90,130,0.13) 1px, transparent 1px);
+      linear-gradient(var(--hair-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--hair-soft) 1px, transparent 1px);
     background-size: 28px 28px;
-    background-position: 0 58px;
+    background-position: 0 0;
   }
-  canvas { position: absolute; top: 58px; left: 0; display: block; touch-action: none; }
+  canvas { position: absolute; top: 0; left: 0; display: block; touch-action: none; }
   #preview { pointer-events: none; }
-  body.readonly .edit { display: none !important; }
-  body:not(.editor) #bar, body:not(.editor) #stage { display: none; }
-
-  /* table of contents */
-  #tocBack { position: fixed; inset: 0; background: rgba(0,0,0,0.25); display: none; z-index: 3; }
-  #tocBack.open { display: block; }
-  #toc { position: fixed; top: 0; bottom: 0; left: 0; width: min(340px, 88vw); background: var(--ui);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 4;
-    transform: translateX(-105%); transition: transform 0.2s ease; display: flex; flex-direction: column;
-    border-right: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
-  #toc.open { transform: translateX(0); }
-  #toc header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
-  #toc header h2 { font-size: 17px; margin: 0; font-weight: 600; }
-  #toc header button { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 9px; border: 1px solid #d9d5ca; background: #fff; cursor: pointer; }
-  #pageList { list-style: none; margin: 0; padding: 0 8px 16px; overflow-y: auto; flex: 1; }
-  #pageList li { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 10px; }
-  #pageList li.current { background: rgba(29,29,31,0.07); }
-  #pageList .num { width: 26px; color: var(--muted); font-size: 14px; text-align: right; flex-shrink: 0; }
-  #pageList .title { flex: 1; font-size: 15px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 2px; }
-  #pageList .acts { display: flex; gap: 4px; flex-shrink: 0; }
-  #pageList .acts button { font: inherit; font-size: 13px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid #d9d5ca; background: #fff; cursor: pointer; padding: 0; }
-  #pageList .acts button:disabled { opacity: 0.35; }
-  #pageList .acts button.danger { color: var(--danger); }
+  #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 24px; color: var(--stone); font-size: 15px; pointer-events: none; }
 
   /* share dialog */
-  #modalBack { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: none; z-index: 5; }
+  #modalBack { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.18); display: none; z-index: 5; }
   #modalBack.open { display: block; }
-  #share { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 92vw); max-height: 80vh;
-    overflow-y: auto; background: #fff; border-radius: 16px; padding: 16px; z-index: 6; display: none; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
+  #share { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 92vw); max-height: 80vh;
+    overflow-y: auto; background: #fff; border: 1px solid var(--hair); border-radius: 12px; padding: 20px; z-index: 6; display: none;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12); }
   #share.open { display: block; }
-  #share header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  #share h2 { margin: 0; font-size: 17px; }
-  #share .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-  #share select, #share input { font: inherit; font-size: 15px; padding: 8px; border-radius: 9px; border: 1px solid #d9d5ca; }
-  #share input { flex: 1; min-width: 160px; }
-  #share ul { list-style: none; padding: 0; margin: 10px 0 0; }
-  #share li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-  #share li span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-  #shareMsg { font-size: 13px; color: var(--muted); min-height: 18px; margin: 4px 0 0; }
+  #share .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  #share h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  #share .fields { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  #share select, #share input { height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--hair-strong); background: #fff; font-size: 15px; }
+  #share input { flex: 1; min-width: 180px; }
+  #share ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  #share li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+  #share li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  #shareMsg { min-height: 20px; margin: 4px 0 0; font-size: 13px; color: var(--slate); }
+
+  /* phones and small iPads: sidebar becomes a drawer */
+  @media (max-width: 899px) {
+    #toc { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 4; transform: translateX(-105%);
+      transition: transform 0.2s ease; background: #fff; box-shadow: 0 0 24px rgba(0, 0, 0, 0.12); }
+    #toc.open { transform: translateX(0); }
+    #tocClose { display: inline-flex; }
+    #tocBtn { display: inline-flex; }
+    #crumbNb { display: none; }
+    .wrap { padding-left: 16px; padding-right: 16px; }
+    .homebar h1 { font-size: 28px; }
+    #tools { top: 8px; }
+    .bar-right #status { display: none; }
+  }
 </style>
 </head>
 <body>
 
-<!-- sign-in screen -->
+<!-- sign-in -->
 <section id="signin" hidden>
   <h1>Folio</h1>
-  <p>Sign in with Google, Apple, or email to open your notebooks.</p>
-  <button id="signInBtn" class="primary">Sign in</button>
+  <p>Notes, sketches and diagrams that stay in sync between your iPad, Mac and phone.</p>
+  <p id="signinMsg" hidden></p>
+  <button id="signInBtn" class="btn primary">Sign in</button>
 </section>
 
-<!-- home: notebooks and shared pages -->
+<!-- notebooks -->
 <section id="home" hidden>
-  <header>
-    <h1>Folio</h1>
-    <div class="row">
-      <button id="newNb" class="btn">+ New notebook</button>
-      <button id="signOut" class="btn">Sign out</button>
+  <div class="wrap">
+    <div class="homebar">
+      <h1>Notebooks</h1>
+      <div class="acts">
+        <button id="newNb" class="btn primary">New notebook</button>
+        <button id="signOut" class="btn text">Sign out</button>
+      </div>
     </div>
-  </header>
-  <div id="homeBody"></div>
+    <div id="homeBody"></div>
+  </div>
 </section>
 
-<!-- editor -->
-<div id="bar">
-  <button id="homeBtn" aria-label="Notebooks">⌂</button>
-  <button id="tocBtn" aria-label="Table of contents">☰</button>
-  <button id="prevPage" aria-label="Previous page">‹</button>
-  <span id="pageInfo">Page 1 of 1</span>
-  <button id="nextPage" aria-label="Next page">›</button>
-  <button id="newPage" class="edit">+ Page</button>
-  <div class="sep edit"></div>
-  <button id="pen" class="on edit">Pen</button>
-  <button id="eraser" class="edit">Eraser</button>
-  <button class="shapeBtn edit" data-shape="rect">▭</button>
-  <button class="shapeBtn edit" data-shape="ellipse">◯</button>
-  <button class="shapeBtn edit" data-shape="line">╱</button>
-  <button class="shapeBtn edit" data-shape="arrow">→</button>
-  <button id="auto" class="edit" title="Turn rough pen strokes into clean shapes">Auto shape</button>
-  <div class="sep edit"></div>
-  <button class="swatch on edit" data-color="#1d1d1f" style="background:#1d1d1f" aria-label="Black"></button>
-  <button class="swatch edit" data-color="#2f5bd3" style="background:#2f5bd3" aria-label="Blue"></button>
-  <button class="swatch edit" data-color="#d1453b" style="background:#d1453b" aria-label="Red"></button>
-  <button class="swatch edit" data-color="#2e8b57" style="background:#2e8b57" aria-label="Green"></button>
-  <input id="size" class="edit" type="range" min="1" max="24" value="3" aria-label="Line width" />
-  <div class="sep edit"></div>
-  <button id="grid" class="on edit">Grid</button>
-  <button id="undo" class="edit">Undo</button>
-  <button id="clear" class="edit">Clear</button>
-  <button id="shareBtn">Share</button>
-  <button id="export">Save PNG</button>
-  <span id="status">Saved</span>
-</div>
-<div id="stage" class="grid"><canvas id="c"></canvas><canvas id="preview"></canvas></div>
+<!-- editor: sidebar with pages, and the page -->
+<div id="app">
+  <aside id="toc" aria-label="Pages">
+    <div class="side-head">
+      <div class="top">
+        <button id="homeBtn" class="btn text">← Notebooks</button>
+        <button id="tocClose" class="btn text" aria-label="Close pages">Done</button>
+      </div>
+    </div>
+    <div id="sideTitle"></div>
+    <ul id="pageList"></ul>
+    <div class="side-foot">
+      <button id="newPage" class="btn text edit">+ New page</button>
+    </div>
+  </aside>
+  <div id="tocBack"></div>
 
-<div id="tocBack"></div>
-<aside id="toc" aria-label="Table of contents">
-  <header>
-    <h2>Pages</h2>
-    <button id="tocClose">Done</button>
-  </header>
-  <ul id="pageList"></ul>
-</aside>
+  <div class="main">
+    <header id="bar">
+      <button id="tocBtn" class="btn text" aria-label="Show pages">Pages</button>
+      <div class="crumb">
+        <span id="crumbNb"></span>
+        <span class="sep-slash">/</span>
+        <span id="pageInfo"></span>
+      </div>
+      <span class="viewonly">View only</span>
+      <div class="bar-right">
+        <span id="status">Saved</span>
+        <button id="prevPage" aria-label="Previous page">‹</button>
+        <button id="nextPage" aria-label="Next page">›</button>
+        <button id="shareBtn" class="btn">Share</button>
+        <button id="export" class="btn text">Save PNG</button>
+      </div>
+    </header>
+
+    <div id="stage" class="grid">
+      <canvas id="c"></canvas>
+      <canvas id="preview"></canvas>
+      <div id="hint" hidden>Draw with the pen, or pick a shape above. Your page saves as you go.</div>
+      <div id="tools" role="toolbar" aria-label="Drawing tools">
+        <button id="pen" class="tool on edit" aria-label="Pen">Pen</button>
+        <button id="eraser" class="tool edit" aria-label="Eraser">Eraser</button>
+        <span class="tools-sep edit"></span>
+        <button class="tool shapeBtn edit" data-shape="rect" aria-label="Rectangle">▭</button>
+        <button class="tool shapeBtn edit" data-shape="ellipse" aria-label="Ellipse">◯</button>
+        <button class="tool shapeBtn edit" data-shape="line" aria-label="Line">╱</button>
+        <button class="tool shapeBtn edit" data-shape="arrow" aria-label="Arrow">→</button>
+        <button id="auto" class="tool edit" title="Turn rough pen strokes into clean shapes">Auto shape</button>
+        <span class="tools-sep edit"></span>
+        <button class="swatch on edit" data-color="#1a1a1a" style="background:#1a1a1a" aria-label="Black"></button>
+        <button class="swatch edit" data-color="#2f5bd3" style="background:#2f5bd3" aria-label="Blue"></button>
+        <button class="swatch edit" data-color="#d1453b" style="background:#d1453b" aria-label="Red"></button>
+        <button class="swatch edit" data-color="#2e8b57" style="background:#2e8b57" aria-label="Green"></button>
+        <input id="size" class="edit" type="range" min="1" max="24" value="3" aria-label="Line width" />
+        <span class="tools-sep edit"></span>
+        <button id="grid" class="tool on edit">Grid</button>
+        <button id="undo" class="tool edit">Undo</button>
+        <button id="clear" class="tool edit">Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="modalBack"></div>
-<div id="share" role="dialog" aria-label="Share">
-  <header>
+<div id="share" role="dialog" aria-label="Share" aria-modal="true">
+  <div class="head">
     <h2>Share</h2>
-    <button id="shareClose" class="btn">Done</button>
-  </header>
-  <div class="row">
-    <select id="shareScope">
+    <button id="shareClose" class="btn text">Done</button>
+  </div>
+  <div class="fields">
+    <select id="shareScope" aria-label="What to share">
       <option value="notebook">Whole notebook</option>
       <option value="page">This page only</option>
     </select>
-    <select id="sharePerm">
+    <select id="sharePerm" aria-label="Access level">
       <option value="view">Can view</option>
       <option value="edit">Can edit</option>
     </select>
   </div>
-  <div class="row">
-    <input id="shareEmail" type="email" placeholder="name@email.com" autocapitalize="off" />
-    <button id="shareAdd" class="btn">Add</button>
+  <div class="fields">
+    <input id="shareEmail" type="email" placeholder="Their email address" autocapitalize="off" aria-label="Email address" />
+    <button id="shareAdd" class="btn primary">Add</button>
   </div>
   <p id="shareMsg"></p>
   <ul id="shareList"></ul>
@@ -191,14 +284,14 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $("c"), ctx = canvas.getContext("2d");
   const previewCanvas = $("preview"), pctx = previewCanvas.getContext("2d");
-  const stage = $("stage"), statusEl = $("status"), pageInfo = $("pageInfo");
-  const toc = $("toc"), tocBack = $("tocBack"), pageList = $("pageList");
-  const home = $("home"), signin = $("signin"), homeBody = $("homeBody");
+  const stage = $("stage"), statusEl = $("status"), pageInfo = $("pageInfo"), crumbNb = $("crumbNb");
+  const toc = $("toc"), tocBack = $("tocBack"), pageList = $("pageList"), sideTitle = $("sideTitle");
+  const home = $("home"), signin = $("signin"), homeBody = $("homeBody"), hint = $("hint");
   const shareEl = $("share"), modalBack = $("modalBack");
 
   let clerk = null;
   let appStarted = false;
-  let color = "#1d1d1f", width = 3, tool = "pen", shapeKind = "rect", autoShape = false;
+  let color = "#1a1a1a", width = 3, tool = "pen", shapeKind = "rect", autoShape = false;
   let current = null, activePointer = null, penSeen = false;
   let dpr = window.devicePixelRatio || 1;
   let inEditor = false;
@@ -207,7 +300,7 @@
   const state = {
     notebook: null,            // { id, title }
     notebookPermission: null,  // owner | edit | view
-    pages: [],                 // list for the table of contents
+    pages: [],                 // pages in the notebook, for the sidebar
     page: null,                // { id, title, strokes, show_grid, updated_at, permission }
     dirty: false,
     saveTimer: null,
@@ -234,7 +327,7 @@
   function loadClerk() {
     fetch("/api/config").then((r) => r.json()).then((cfg) => {
       if (!cfg.publishableKey) {
-        signin.querySelector("p").textContent = "Sign-in isn't configured yet.";
+        signinMessage("Sign-in isn't configured yet.");
         signin.hidden = false;
         return;
       }
@@ -242,45 +335,47 @@
       const ui = document.createElement("script");
       ui.src = CLERK_BASE + "ui.browser.js";
       ui.onload = () => loadCore(cfg.publishableKey, CLERK_BASE);
-      ui.onerror = () => { clerkError("Couldn't load sign-in screens. Check your connection."); };
+      ui.onerror = () => { signinMessage("Couldn't load the sign-in screens. Check your connection and reload.", true); };
       document.head.appendChild(ui);
     }).catch(() => {
-      signin.querySelector("p").textContent = "Couldn't reach Folio. Try again.";
+      signinMessage("Couldn't reach Folio. Check your connection and reload.", true);
       signin.hidden = false;
     });
   }
 
   function loadCore(publishableKey, base) {
-      const s = document.createElement("script");
-      s.async = true;
-      s.setAttribute("data-clerk-publishable-key", publishableKey);
-      s.src = base + "clerk.browser.js";
-      s.onload = async () => {
-        try {
-          clerk = window.Clerk;
-          if (!clerk) throw new Error("Clerk didn't start");
-          await clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
-          clerk.addListener(() => { if (clerk.user && !appStarted) startApp(); });
-          if (clerk.user) { startApp(); return; }
-          showSignIn();
-          if (clerk.status && clerk.status !== "ready") clerkError("Clerk status: " + clerk.status);
-        } catch (err) {
-          clerkError("Sign-in failed to start: " + (err && err.message ? err.message : err));
-        }
-      };
-      s.onerror = () => { signin.querySelector("p").textContent = "Couldn't load sign-in. Check your connection."; signin.hidden = false; };
-      document.head.appendChild(s);
+    const s = document.createElement("script");
+    s.async = true;
+    s.setAttribute("data-clerk-publishable-key", publishableKey);
+    s.src = base + "clerk.browser.js";
+    s.onload = async () => {
+      try {
+        clerk = window.Clerk;
+        if (!clerk) throw new Error("Clerk didn't start");
+        await clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+        clerk.addListener(() => { if (clerk.user && !appStarted) startApp(); });
+        if (clerk.user) { startApp(); return; }
+        showSignIn();
+        if (clerk.status && clerk.status !== "ready") signinMessage("Sign-in isn't ready yet (" + clerk.status + "). Reload to try again.", true);
+      } catch (err) {
+        signinMessage("Sign-in failed to start: " + (err && err.message ? err.message : err), true);
+      }
+    };
+    s.onerror = () => { signinMessage("Couldn't load sign-in. Check your connection and reload.", true); };
+    document.head.appendChild(s);
   }
 
   window.addEventListener("unhandledrejection", (e) => {
     const m = e.reason && e.reason.message ? e.reason.message : String(e.reason);
-    if (!appStarted) clerkError("Sign-in error: " + m);
+    if (!appStarted) signinMessage("Sign-in error: " + m, true);
   });
 
-  function clerkError(msg) {
+  function signinMessage(msg, isError) {
+    const p = $("signinMsg");
     signin.hidden = false;
-    signin.querySelector("p").textContent = msg;
-    signin.querySelector("p").style.color = "#c0392b";
+    p.hidden = !msg;
+    p.textContent = msg || "";
+    p.classList.toggle("error", !!isError);
   }
 
   function showSignIn() {
@@ -292,6 +387,7 @@
 
   function startApp() {
     appStarted = true;
+    signinMessage("");
     signin.hidden = true;
     showHome();
   }
@@ -299,56 +395,60 @@
   function setEditor(on) {
     inEditor = on;
     document.body.classList.toggle("editor", on);
-    // The canvas was sized while hidden (0 × 0), so size it again now that the editor shows.
+    // The canvas can only be sized while it is visible, so size it when the editor opens.
     if (on) resize();
   }
 
-  // ---------- home ----------
+  // ---------- notebooks home ----------
   async function showHome() {
     await saveNow();
     setEditor(false);
-    toc.classList.remove("open"); tocBack.classList.remove("open");
+    closeToc();
     home.hidden = false;
     await renderHome();
   }
 
-  function sectionEl(title, items) {
+  function sectionEl(title, rows) {
     const wrap = document.createElement("div");
     wrap.className = "section";
     const h = document.createElement("h2");
     h.textContent = title;
     wrap.appendChild(h);
-    for (const it of items) wrap.appendChild(it);
+    for (const r of rows) wrap.appendChild(r);
     return wrap;
   }
 
-  function itemEl(name, sub, buttons) {
+  // One row: the name opens the item; secondary actions sit on the right.
+  function rowEl(name, meta, onOpen, actions = []) {
     const row = document.createElement("div");
-    row.className = "item";
-    const text = document.createElement("div");
-    text.style.flex = "1";
-    text.style.minWidth = "0";
-    const n = document.createElement("div");
+    row.className = "row";
+    const open = document.createElement("button");
+    open.className = "open";
+    open.setAttribute("aria-label", "Open " + name);
+    const n = document.createElement("span");
     n.className = "name";
     n.textContent = name;
-    text.appendChild(n);
-    if (sub) {
-      const s = document.createElement("div");
-      s.className = "sub";
-      s.textContent = sub;
-      text.appendChild(s);
+    open.appendChild(n);
+    if (meta) {
+      const m = document.createElement("span");
+      m.className = "meta";
+      m.textContent = meta;
+      open.appendChild(m);
     }
-    row.appendChild(text);
-    const acts = document.createElement("div");
-    acts.className = "acts";
-    for (const b of buttons) {
-      const el = document.createElement("button");
-      el.className = "btn" + (b.danger ? " danger" : "");
-      el.textContent = b.label;
-      el.onclick = b.onClick;
-      acts.appendChild(el);
+    open.onclick = onOpen;
+    row.appendChild(open);
+    if (actions.length) {
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      for (const a of actions) {
+        const b = document.createElement("button");
+        b.className = "btn text" + (a.danger ? " danger" : "");
+        b.textContent = a.label;
+        b.onclick = a.onClick;
+        acts.appendChild(b);
+      }
+      row.appendChild(acts);
     }
-    row.appendChild(acts);
     return row;
   }
 
@@ -356,41 +456,49 @@
 
   async function renderHome() {
     homeBody.textContent = "Loading…";
+    homeBody.className = "";
     let data;
     try {
       data = await api("GET", "list");
     } catch (e) {
+      homeBody.className = "notice";
       homeBody.textContent = "Couldn't load your notebooks: " + e.message;
       return;
     }
     homeBody.innerHTML = "";
 
-    homeBody.appendChild(sectionEl("Your notebooks",
-      data.owned.length
-        ? data.owned.map((nb) => itemEl(nb.title, "", [
-            { label: "Open", onClick: () => openNotebook(nb.id) },
-            { label: "Rename", onClick: () => renameNotebook(nb.id, nb.title) },
-            { label: "Delete", danger: true, onClick: () => deleteNotebook(nb.id, nb.title) },
-          ]))
-        : [itemEl("No notebooks yet. Tap “+ New notebook” to start.", "", [])]
-    ));
+    if (!data.owned.length && !data.sharedNotebooks.length && !data.sharedPages.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.innerHTML = "<h2>Start your first notebook</h2><p>A notebook holds pages. Each page can have handwriting, shapes and grid paper, and it stays in sync across your devices.</p>";
+      const b = document.createElement("button");
+      b.className = "btn primary";
+      b.textContent = "New notebook";
+      b.onclick = newNotebook;
+      empty.appendChild(b);
+      homeBody.appendChild(empty);
+      return;
+    }
 
-    if (data.sharedNotebooks.length) {
-      homeBody.appendChild(sectionEl("Shared notebooks",
-        data.sharedNotebooks.map((nb) => itemEl(nb.title, permLabel(nb.permission), [
-          { label: "Open", onClick: () => openNotebook(nb.id) },
+    if (data.owned.length) {
+      homeBody.appendChild(sectionEl("Your notebooks", data.owned.map((nb) =>
+        rowEl(nb.title, null, () => openNotebook(nb.id), [
+          { label: "Rename", onClick: () => renameNotebook(nb.id, nb.title) },
+          { label: "Delete", danger: true, onClick: () => deleteNotebook(nb.id, nb.title) },
         ]))));
     }
+    if (data.sharedNotebooks.length) {
+      homeBody.appendChild(sectionEl("Shared with you", data.sharedNotebooks.map((nb) =>
+        rowEl(nb.title, permLabel(nb.permission), () => openNotebook(nb.id)))));
+    }
     if (data.sharedPages.length) {
-      homeBody.appendChild(sectionEl("Shared pages",
-        data.sharedPages.map((p) => itemEl(p.title, p.notebook_title + " · " + permLabel(p.permission), [
-          { label: "Open", onClick: () => openPageById(p.id) },
-        ]))));
+      homeBody.appendChild(sectionEl("Shared pages", data.sharedPages.map((p) =>
+        rowEl(p.title, p.notebook_title + " · " + permLabel(p.permission), () => openPageById(p.id)))));
     }
   }
 
   async function newNotebook() {
-    const title = prompt("Notebook name", "My notebook");
+    const title = prompt("Name your notebook", "Untitled notebook");
     if (!title || !title.trim()) return;
     try {
       const r = await api("POST", "createNotebook", {}, { title: title.trim() });
@@ -462,9 +570,10 @@
       }
       setEditor(true);
       home.hidden = true;
-      toc.classList.remove("open"); tocBack.classList.remove("open");
+      closeToc();
       applyPermission();
       rerender();
+      renderToc();
     } catch (e) {
       alert(e.message);
     }
@@ -474,7 +583,6 @@
     document.body.classList.toggle("readonly", !canEdit());
     $("shareBtn").hidden = !isOwner();
     $("newPage").hidden = !(state.notebookPermission === "owner" || state.notebookPermission === "edit");
-    $("homeBtn").hidden = false;
   }
 
   // ---------- saving ----------
@@ -499,7 +607,7 @@
       if (!state.dirty) statusEl.textContent = "Saved";
     } catch (e) {
       state.dirty = true;
-      statusEl.textContent = "Offline. Retrying…";
+      statusEl.textContent = "Not saved. Retrying…";
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(saveNow, 4000);
     }
@@ -529,7 +637,7 @@
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const w = stage.clientWidth;
-    const h = Math.max(0, stage.clientHeight - 58);
+    const h = stage.clientHeight;
     for (const c of [canvas, previewCanvas]) {
       c.width = Math.floor(w * dpr);
       c.height = Math.floor(h * dpr);
@@ -614,6 +722,7 @@
     const showGrid = p ? p.show_grid : true;
     stage.classList.toggle("grid", showGrid);
     $("grid").classList.toggle("on", showGrid);
+    hint.hidden = !p || p.strokes.length > 0;
     updateNav();
   }
 
@@ -728,6 +837,7 @@
       if (Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) < 4) return;
       state.page.strokes.push(s);
       drawShape(ctx, s);
+      rerender();
       scheduleSave();
       return;
     }
@@ -744,6 +854,7 @@
     }
 
     state.page.strokes.push(s);
+    rerender();
     scheduleSave();
   }
   canvas.addEventListener("pointerup", endStroke);
@@ -755,41 +866,39 @@
     flash.t = setTimeout(() => { if (!state.dirty) statusEl.textContent = "Saved"; }, 1500);
   }
 
-  // ---------- pages & table of contents ----------
+  // ---------- pages & sidebar ----------
   function updateNav() {
     const i = state.pages.findIndex((p) => p.id === (state.page && state.page.id));
-    pageInfo.textContent = state.pages.length > 1 && i >= 0
-      ? "Page " + (i + 1) + " of " + state.pages.length
-      : (state.page ? state.page.title : "");
+    pageInfo.textContent = state.page ? state.page.title : "";
+    crumbNb.textContent = state.notebook ? state.notebook.title : "";
     $("prevPage").disabled = i <= 0;
     $("nextPage").disabled = i < 0 || i >= state.pages.length - 1;
   }
 
   function renderToc() {
     pageList.innerHTML = "";
+    sideTitle.textContent = state.notebook ? state.notebook.title : "";
     const manage = state.notebookPermission === "owner" || state.notebookPermission === "edit";
     const owner = state.notebookPermission === "owner";
     state.pages.forEach((p, i) => {
       const li = document.createElement("li");
       if (state.page && p.id === state.page.id) li.classList.add("current");
 
-      const num = document.createElement("span");
-      num.className = "num";
-      num.textContent = (i + 1) + ".";
-
       const title = document.createElement("span");
       title.className = "title";
       title.textContent = p.title;
-      title.onclick = () => { toc.classList.remove("open"); tocBack.classList.remove("open"); openPageById(p.id); };
+      title.title = p.title;
+      title.onclick = () => { closeToc(); openPageById(p.id); };
 
-      li.append(num, title);
+      li.append(title);
       if (manage) {
         const acts = document.createElement("span");
         acts.className = "acts";
         const btn = (label, fn, cls) => {
           const b = document.createElement("button");
           b.textContent = label;
-          b.setAttribute("aria-label", label);
+          b.setAttribute("aria-label", label + " " + p.title);
+          b.title = label;
           if (cls) b.className = cls;
           b.onclick = fn;
           return b;
@@ -871,6 +980,7 @@
     $("shareMsg").textContent = "";
     shareEl.classList.add("open");
     modalBack.classList.add("open");
+    $("shareEmail").focus();
     loadShares();
   }
   function closeShare() {
@@ -887,7 +997,10 @@
       const data = await api("GET", "shares", params);
       if (!data.shares.length) {
         const li = document.createElement("li");
-        li.innerHTML = "<span class='muted' style='color:#8a8a8e'>Not shared with anyone yet</span>";
+        const span = document.createElement("span");
+        span.textContent = "Not shared with anyone yet.";
+        span.style.color = "var(--slate)";
+        li.appendChild(span);
         list.appendChild(li);
       }
       for (const s of data.shares) {
@@ -895,7 +1008,7 @@
         const span = document.createElement("span");
         span.textContent = s.email + " · " + (s.permission === "edit" ? "can edit" : "can view");
         const rm = document.createElement("button");
-        rm.className = "btn danger";
+        rm.className = "btn text danger";
         rm.textContent = "Remove";
         rm.onclick = async () => {
           try { await api("POST", "unshare", {}, { id: s.id }); loadShares(); }
@@ -919,7 +1032,7 @@
     try {
       await api("POST", "share", {}, body);
       $("shareEmail").value = "";
-      $("shareMsg").textContent = "Shared with " + email + ". They'll see it when they sign in.";
+      $("shareMsg").textContent = "Shared with " + email + ". They'll see it after they sign in with that email.";
       loadShares();
     } catch (e) {
       $("shareMsg").textContent = e.message;
@@ -979,10 +1092,10 @@
     const out = document.createElement("canvas");
     out.width = w; out.height = h;
     const o = out.getContext("2d");
-    o.fillStyle = "#f7f5ef";
+    o.fillStyle = "#ffffff";
     o.fillRect(0, 0, w, h);
     if (state.page && state.page.show_grid) {
-      o.strokeStyle = "rgba(60,90,130,0.13)";
+      o.strokeStyle = "#ede9e4";
       o.lineWidth = dpr;
       const step = 28 * dpr;
       o.beginPath();
@@ -1015,16 +1128,17 @@
   modalBack.onclick = closeShare;
   $("shareScope").onchange = loadShares;
   $("shareAdd").onclick = addShare;
+  $("shareEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") addShare(); });
 
   $("signInBtn").onclick = () => {
     if (!clerk) {
-      clerkError("Sign-in is still loading. Give it a few seconds and try again.");
+      signinMessage("Sign-in is still loading. Give it a few seconds and try again.", true);
       return;
     }
     try {
       clerk.openSignIn({});
     } catch (err) {
-      clerkError("Couldn't open sign-in: " + (err && err.message ? err.message : err));
+      signinMessage("Couldn't open sign-in: " + (err && err.message ? err.message : err), true);
     }
   };
   $("signOut").onclick = async () => { await saveNow(); await clerk.signOut(); showSignIn(); };
