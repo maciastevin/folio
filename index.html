@@ -591,7 +591,7 @@
   function scheduleSave() {
     if (!canEdit()) return;
     state.dirty = true;
-    statusEl.textContent = "Saving…";
+    // Stay quiet while writing; saving happens in the background.
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(saveNow, 1500);
   }
@@ -602,6 +602,8 @@
     const p = state.page;
     state.dirty = false;
     state.saving = true;
+    // Only mention saving if it's taking a while.
+    const slow = setTimeout(() => { if (state.saving) statusEl.textContent = "Saving…"; }, 2500);
     try {
       const r = await api("POST", "savePage", {}, {
         id: p.id, title: p.title, strokes: p.strokes, show_grid: p.show_grid,
@@ -614,6 +616,7 @@
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(saveNow, 4000);
     } finally {
+      clearTimeout(slow);
       state.saving = false;
     }
   }
