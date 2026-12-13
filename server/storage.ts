@@ -7,7 +7,7 @@ import { notebooks, notes, syncTokens, type Notebook, type Note, type InsertNote
 const DB_PATH = process.env.NODE_ENV === "production" && process.env.VERCEL
   ? "/tmp/data.db"
   : "data.db";
-const sqlite = new Database(DB_PATH);
+export const sqlite = new Database(DB_PATH);
 const db = drizzle(sqlite);
 
 // Run migrations inline

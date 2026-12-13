@@ -1,7 +1,7 @@
 {
   "name": "Folio",
   "short_name": "Folio",
-  "description": "A clean, distraction-free writing app — works offline",
+  "description": "A clean, distraction-free writing app that works offline and across all your devices",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f6f1",
@@ -20,6 +20,22 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Devices & Quick Share",
+      "short_name": "Devices",
+      "url": "/?devices=1"
     }
   ]
 }

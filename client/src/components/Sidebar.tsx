@@ -15,7 +15,9 @@ import {
   Cloud,
   CloudOff,
   WifiOff,
+  MonitorSmartphone,
 } from "lucide-react";
+import { useContinuity } from "@/hooks/use-continuity";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,9 +34,12 @@ interface SidebarProps {
   onSelectNotebook: (id: number | "all" | null) => void;
   onCollapse: () => void;
   onOpenSync: () => void;
+  onOpenDevices: () => void;
 }
 
-export default function Sidebar({ notebooks, selectedNotebookId, onSelectNotebook, onCollapse, onOpenSync }: SidebarProps) {
+export default function Sidebar({ notebooks, selectedNotebookId, onSelectNotebook, onCollapse, onOpenSync, onOpenDevices }: SidebarProps) {
+  const { others, inbox } = useContinuity();
+  const onlineDevices = others.filter((d) => d.online).length;
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [showNewForm, setShowNewForm] = useState(false);
@@ -132,6 +137,16 @@ export default function Sidebar({ notebooks, selectedNotebookId, onSelectNoteboo
         >
           <Layers size={15} />
           All Notes
+        </button>
+        <button
+          onClick={onOpenDevices}
+          data-testid="nav-devices"
+          className="nav-devices"
+        >
+          <MonitorSmartphone size={15} />
+          <span style={{ flex: 1 }}>Devices</span>
+          {onlineDevices > 0 && <span className="presence-dot inline on" />}
+          {inbox.length > 0 && <span className="chip-badge static">{inbox.length}</span>}
         </button>
       </div>
 
@@ -298,6 +313,23 @@ export default function Sidebar({ notebooks, selectedNotebookId, onSelectNoteboo
             {notebooks.length} notebook{notebooks.length !== 1 ? "s" : ""}
           </p>
         )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={onOpenDevices}
+              data-testid="btn-open-devices"
+              aria-label="Devices"
+              className={`devices-chip ${onlineDevices > 0 ? "on" : ""}`}
+            >
+              <MonitorSmartphone size={12} />
+              {onlineDevices > 0 ? onlineDevices : "Devices"}
+              {inbox.length > 0 && <span className="chip-badge">{inbox.length}</span>}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {onlineDevices > 0 ? `${onlineDevices} other device${onlineDevices === 1 ? "" : "s"} online` : "Devices, mirroring & Quick Share"}
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

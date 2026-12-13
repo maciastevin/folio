@@ -109,7 +109,10 @@ export async function replayQueue(): Promise<{ replayed: number; failed: number 
     try {
       const res = await fetch(`${API_BASE}${op.url}`, {
         method: op.method,
-        headers: op.body ? { "Content-Type": "application/json" } : {},
+        headers: {
+          "x-folio-device": localStorage.getItem("folio-device-id") ?? "",
+          ...(op.body ? { "Content-Type": "application/json" } : {}),
+        },
         body: op.body ? JSON.stringify(op.body) : undefined,
       });
       if (res.ok || res.status === 404) {

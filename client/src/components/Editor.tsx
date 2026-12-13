@@ -38,11 +38,18 @@ import {
   PenLine,
   Check,
   Cloud,
+  ArrowLeft,
+  Share2,
+  ClipboardPaste,
+  Cast,
 } from "lucide-react";
+import { useContinuity } from "@/hooks/use-continuity";
+import DeviceIcon from "./DeviceIcon";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -56,14 +63,27 @@ interface EditorProps {
   sidebarOpen: boolean;
   onDelete: () => void;
   autoFocusTitle?: boolean;
+  /** Scroll position (0..1) to restore, e.g. when continuing from another device */
+  initialScroll?: number;
+  /** Mobile: go back to the note list */
+  onBack?: () => void;
+  onOpenShare?: (noteId: number) => void;
 }
 
 // ── Save indicator states ────────────────────────────────────────────────────
 type SaveState = "idle" | "saving" | "saved";
 
-export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, onDelete, autoFocusTitle }: EditorProps) {
+export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, onDelete, autoFocusTitle, initialScroll, onBack, onOpenShare }: EditorProps) {
   const { toast } = useToast();
+  const continuity = useContinuity();
+  const { others, clipboard, isWatched, devices, me } = continuity;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastLocalEdit = useRef(0);
+  const markLocalEdit = () => {
+    lastLocalEdit.current = Date.now();
+  };
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [title, setTitle] = useState(note.title ?? "Untitled");
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -114,6 +134,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
     (content: string, plainText: string) => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
+        saveTimer.current = null;
         saveMutation.mutate({ content, plainText });
       }, 800);
     },
@@ -137,7 +158,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
           setStrokeCount(saved.length);
         }, 100);
       } else {
-        inkCanvasRef.current?.clear();
+        inkCanvasRef.current?.loadStrokes([]);
         setStrokeCount(0);
       }
     } catch {
@@ -163,6 +184,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
     ],
     content: note.content || "",
     onUpdate({ editor }) {
+      markLocalEdit();
       const html = editor.getHTML();
       const text = editor.getText();
       scheduleContentSave(html, text);
@@ -181,9 +203,11 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setTitle(e.target.value);
+    markLocalEdit();
     autoResizeTitle();
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
+    if (titleTimer.current) clearTimeout(titleTimer.current);
+    titleTimer.current = setTimeout(() => {
+      titleTimer.current = null;
       saveMutation.mutate({ title: e.target.value });
     }, 600);
   };
@@ -198,6 +222,141 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
 
+  // ── Content Sync: apply edits made on another device ─────────────────────
+  useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const busy = () => !!saveTimer.current || !!titleTimer.current || Date.now() - lastLocalEdit.current < 1500;
+    const apply = async () => {
+      if (!editor) return;
+      // Don't clobber what's being typed here right now — try again once it settles
+      if (busy()) {
+        if (retry) clearTimeout(retry);
+        retry = setTimeout(apply, 1600);
+        return;
+      }
+      try {
+        const res = await apiRequest("GET", `/api/notes/${note.id}`);
+        const fresh: Note = await res.json();
+        if (busy()) {
+          retry = setTimeout(apply, 1600);
+          return;
+        }
+        if (fresh.title !== titleRef.current?.value) setTitle(fresh.title);
+        if (fresh.content !== editor.getHTML()) {
+          const { from, to } = editor.state.selection;
+          editor.commands.setContent(fresh.content || "", { emitUpdate: false });
+          const max = editor.state.doc.content.size;
+          editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) });
+        }
+        const strokes = JSON.stringify(inkCanvasRef.current?.getStrokes() ?? []);
+        if ((fresh.inkStrokes || "[]") !== strokes) {
+          const parsed: InkStroke[] = JSON.parse(fresh.inkStrokes || "[]");
+          inkCanvasRef.current?.loadStrokes(parsed);
+          setStrokeCount(parsed.length);
+        }
+      } catch {
+        /* offline — the next change will catch up */
+      }
+    };
+    const unsubscribe = continuity.subscribeNoteChanges((e) => {
+      if (e.noteId === note.id && e.action === "updated") apply();
+    });
+    return () => {
+      unsubscribe();
+      if (retry) clearTimeout(retry);
+    };
+  }, [note.id, editor, continuity.subscribeNoteChanges]);
+
+  // ── App Relay: tell other devices what's open here ──────────────────────
+  const scrollRatio = () => {
+    const el = scrollRef.current;
+    if (!el) return 0;
+    const max = el.scrollHeight - el.clientHeight;
+    return max > 0 ? el.scrollTop / max : 0;
+  };
+
+  const reportActivity = continuity.reportActivity;
+  useEffect(() => {
+    reportActivity({ noteId: note.id, noteTitle: title || "Untitled", scroll: scrollRatio(), mode: drawMode ? "draw" : "type" });
+  }, [note.id, title, drawMode, reportActivity]);
+  useEffect(() => () => reportActivity(null), [reportActivity]);
+
+  // Restore the scroll position handed over from another device
+  useEffect(() => {
+    if (initialScroll === undefined) return;
+    const t = setTimeout(() => {
+      const el = scrollRef.current;
+      if (el) el.scrollTop = initialScroll * (el.scrollHeight - el.clientHeight);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [note.id, initialScroll]);
+
+  // ── Screen Mirroring: stream this note while another device watches ─────
+  const frameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const publishFrame = continuity.publishFrame;
+  const sendFrame = useCallback(() => {
+    if (!isWatched || frameTimer.current) return;
+    frameTimer.current = setTimeout(() => {
+      frameTimer.current = null;
+      publishFrame({
+        noteId: note.id,
+        title: titleRef.current?.value ?? "",
+        html: editor?.getHTML() ?? "",
+        inkStrokes: JSON.stringify(inkCanvasRef.current?.getStrokes() ?? []),
+        scroll: scrollRatio(),
+        mode: drawMode ? "draw" : "type",
+      });
+    }, 250);
+  }, [isWatched, publishFrame, note.id, editor, drawMode]);
+
+  useEffect(() => {
+    if (!isWatched || !editor) return;
+    sendFrame();
+    editor.on("update", sendFrame);
+    const keepFresh = setInterval(sendFrame, 5000);
+    return () => {
+      editor.off("update", sendFrame);
+      clearInterval(keepFresh);
+    };
+  }, [isWatched, editor, sendFrame, title, strokeCount]);
+
+  const handleScroll = () => {
+    sendFrame();
+    reportActivity({ noteId: note.id, noteTitle: title || "Untitled", scroll: scrollRatio(), mode: drawMode ? "draw" : "type" });
+  };
+
+  // ── Shared clipboard: what you copy here is available on your other devices
+  const handleCopy = () => {
+    if (!continuity.settings.clipboard) return;
+    const text = window.getSelection()?.toString() ?? "";
+    if (text.trim()) continuity.copyToDevices(text, { silent: true }).catch(() => {});
+  };
+
+  const remoteClip = clipboard && clipboard.from !== me.id ? clipboard : null;
+  const pasteFromDevice = () => {
+    if (!remoteClip || !editor) return;
+    editor.chain().focus().insertContent(remoteClip.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")).run();
+  };
+
+  const onlineOthers = others.filter((d) => d.online);
+  const watchers = devices.filter((d) => continuity.meInfo?.watchedBy.includes(d.id));
+
+  const continueOn = (deviceId: string, name: string) => {
+    continuity
+      .relayNote(deviceId, note.id, scrollRatio())
+      .then(() => toast({ title: `Sent to ${name}`, description: "Tap Open there to continue." }))
+      .catch(() => toast({ title: `Couldn't reach ${name}`, variant: "destructive" }));
+  };
+
+  const shareViaSystem = async () => {
+    const text = `${title}\n\n${editor?.getText() ?? ""}`;
+    try {
+      await navigator.share({ title, text });
+    } catch {
+      /* cancelled */
+    }
+  };
+
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -207,6 +366,9 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
       if (meta && e.key === "s") {
         e.preventDefault();
         if (saveTimer.current) clearTimeout(saveTimer.current);
+        if (titleTimer.current) clearTimeout(titleTimer.current);
+        saveTimer.current = null;
+        titleTimer.current = null;
         saveMutation.mutate({
           title,
           content: editor?.getHTML() ?? "",
@@ -239,6 +401,7 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
   // ── Ink canvas handlers ────────────────────────────────────────────────────
   const handleStrokesChange = useCallback(
     (strokes: InkStroke[]) => {
+      markLocalEdit();
       setStrokeCount(strokes.length);
       saveStrokes(strokes);
     },
@@ -325,10 +488,17 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
         borderBottom: "1px solid hsl(var(--border))", flexShrink: 0, minHeight: 48,
         background: "hsl(var(--paper))",
       }}>
+        {onBack && (
+          <button className="toolbar-btn compact-btn mobile-only" onClick={onBack}
+            aria-label="Back to notes" data-testid="btn-back-to-list"
+            style={{ minHeight: 34, minWidth: 34 }}>
+            <ArrowLeft size={16} />
+          </button>
+        )}
         {!sidebarOpen && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button className="toolbar-btn compact-btn" onClick={onSidebarToggle}
+              <button className="toolbar-btn compact-btn desktop-only" onClick={onSidebarToggle}
                 aria-label="Toggle sidebar" data-testid="btn-toggle-sidebar-editor"
                 style={{ minHeight: 34, minWidth: 34 }}>
                 <PanelLeft size={16} />
@@ -345,6 +515,14 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
         )}
 
         <div style={{ flex: 1 }} />
+
+        {/* Being mirrored */}
+        {isWatched && watchers.length > 0 && (
+          <span className="continuity-pill live" data-testid="badge-mirroring">
+            <Cast size={12} />
+            <span className="hide-narrow">Mirroring to {watchers.map((w) => w.name).join(", ")}</span>
+          </span>
+        )}
 
         {/* ── Save indicator ── */}
         <SaveIndicator state={saveState} />
@@ -410,7 +588,36 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
               <MoreHorizontal size={15} />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
+          <DropdownMenuContent align="end" style={{ minWidth: 210 }}>
+            {onlineOthers.length > 0 && (
+              <>
+                <DropdownMenuLabel style={{ fontSize: "0.7rem", fontWeight: 600, color: "hsl(var(--ink-faint))" }}>
+                  Continue on
+                </DropdownMenuLabel>
+                {onlineOthers.map((d) => (
+                  <DropdownMenuItem key={d.id} onClick={() => continueOn(d.id, d.name)} data-testid={`menu-continue-${d.id}`}>
+                    <span className="mr-2" style={{ display: "inline-flex" }}><DeviceIcon kind={d.kind} /></span> {d.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {onOpenShare && (
+              <DropdownMenuItem onClick={() => onOpenShare(note.id)} data-testid="menu-quick-share">
+                <Share2 size={13} className="mr-2" /> Quick Share…
+              </DropdownMenuItem>
+            )}
+            {typeof navigator !== "undefined" && "share" in navigator && (
+              <DropdownMenuItem onClick={shareViaSystem}>
+                <Share2 size={13} className="mr-2" /> Share to another app…
+              </DropdownMenuItem>
+            )}
+            {remoteClip && (
+              <DropdownMenuItem onClick={pasteFromDevice} data-testid="menu-paste-from-device">
+                <ClipboardPaste size={13} className="mr-2" /> Paste from {remoteClip.fromName}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleCopyMarkdown}>
               <Copy size={13} className="mr-2" /> Copy as Markdown
             </DropdownMenuItem>
@@ -537,6 +744,9 @@ export default function Editor({ note, notebooks, onSidebarToggle, sidebarOpen, 
 
         {/* Draw mode: translucent text layer underneath canvas */}
         <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          onCopy={handleCopy}
           className="tiptap-editor"
           style={{
             opacity: drawMode ? 0.18 : 1,

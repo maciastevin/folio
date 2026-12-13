@@ -10,6 +10,11 @@ import NoteList from "@/components/NoteList";
 import Editor from "@/components/Editor";
 import SyncPage from "@/pages/SyncPage";
 import OfflineBanner from "@/components/OfflineBanner";
+import DevicesPage from "@/pages/DevicesPage";
+import MirrorView from "@/components/MirrorView";
+import ShareDialog, { type ShareRequest } from "@/components/ShareDialog";
+import RelayBanner from "@/components/RelayBanner";
+import { useContinuity } from "@/hooks/use-continuity";
 import {
   PanelLeft,
   Sun,
@@ -25,13 +30,18 @@ export default function FolioApp() {
   const { toast } = useToast();
   const { isOffline, pendingOps, replaying, replayNow, refreshPending } = useOffline();
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [selectedNotebookId, setSelectedNotebookId] = useState<number | "all" | null>("all");
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [showSync, setShowSync] = useState(false);
   const [autoFocusTitle, setAutoFocusTitle] = useState(false);
+  const [showDevices, setShowDevices] = useState(false);
+  const [mirrorTarget, setMirrorTarget] = useState<string | null>(null);
+  const [shareRequest, setShareRequest] = useState<ShareRequest | null>(null);
+  const [initialScroll, setInitialScroll] = useState<number | undefined>(undefined);
+  const continuity = useContinuity();
 
   // Detect mobile/iPad mini
   useEffect(() => {
@@ -110,8 +120,99 @@ export default function FolioApp() {
   const handleSelectNote = (id: number) => {
     setSelectedNoteId(id);
     setAutoFocusTitle(false);
+    setInitialScroll(undefined);
+    setShowSync(false);
+    setShowDevices(false);
+    setMirrorTarget(null);
     if (isMobile) setSidebarOpen(false);
   };
+
+  // ── Continuity wiring ──────────────────────────────────────────────────────
+  // Open a note from another device (App Relay, Quick Share, mirroring).
+  useEffect(() => {
+    continuity.setNavigator((noteId, scroll) => {
+      setSelectedNoteId(noteId);
+      setAutoFocusTitle(false);
+      setInitialScroll(scroll);
+      setShowSync(false);
+      setShowDevices(false);
+      setMirrorTarget(null);
+      setSearchQuery("");
+      if (window.innerWidth < 768) setSidebarOpen(false);
+    });
+    return () => continuity.setNavigator(null);
+  }, [continuity.setNavigator]);
+
+  // A note open here was deleted on another device
+  useEffect(() => {
+    return continuity.subscribeNoteChanges((e) => {
+      if (e.action === "deleted" && e.noteId === selectedNoteId) {
+        setSelectedNoteId(null);
+        toast({ title: "This note was deleted on another device" });
+      }
+    });
+  }, [continuity.subscribeNoteChanges, selectedNoteId, toast]);
+
+  // Nothing open → tell other devices so they don't offer a stale handoff
+  useEffect(() => {
+    if (selectedNoteId === null) continuity.reportActivity(null);
+  }, [selectedNoteId, continuity.reportActivity]);
+
+  const openDevices = useCallback(() => {
+    setShowDevices(true);
+    setShowSync(false);
+    setMirrorTarget(null);
+    setSelectedNoteId(null);
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const h = () => openDevices();
+    window.addEventListener("folio:open-devices", h);
+    return () => window.removeEventListener("folio:open-devices", h);
+  }, [openDevices]);
+
+  const saveAsNote = useCallback(
+    async (title: string, text: string) => {
+      const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const content = text
+        .split(/\n{2,}/)
+        .map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`)
+        .join("");
+      const notebookId =
+        selectedNotebookId === "all" || selectedNotebookId === null ? (notebooks[0]?.id ?? null) : selectedNotebookId;
+      const note: Note = await apiRequest("POST", "/api/notes", {
+        title: title.slice(0, 120) || "Untitled",
+        content,
+        plainText: text,
+        notebookId,
+        isPinned: false,
+      }).then((r) => r.json());
+      queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
+      if (note?.id) {
+        toast({ title: "Saved as a note" });
+        handleSelectNote(note.id);
+      }
+    },
+    [selectedNotebookId, notebooks, toast],
+  );
+
+  // Android/desktop share sheet → Folio (PWA share target)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("devices")) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      openDevices();
+      return;
+    }
+    if (!params.has("text") && !params.has("url") && !params.has("title")) return;
+    const parts = [params.get("title"), params.get("text"), params.get("url")].filter((p): p is string => !!p && !!p.trim());
+    const text = Array.from(new Set(parts)).join("\n");
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    if (text) setShareRequest({ text });
+  }, []);
+
+  const hasDetail = !!(selectedNoteId || showSync || showDevices || mirrorTarget);
 
   const cycleTheme = () => {
     if (theme === "system") setTheme("light");
@@ -124,7 +225,7 @@ export default function FolioApp() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div id="folio-root" style={{ display: "flex", flexDirection: "column", height: "100dvh", width: "100vw", overflow: "hidden" }}>
+      <div id="folio-root" className={hasDetail ? "has-detail" : ""} style={{ display: "flex", flexDirection: "column", height: "100dvh", width: "100vw", overflow: "hidden" }}>
         <OfflineBanner isOffline={isOffline} pendingOps={pendingOps} replaying={replaying} onReplay={replayNow} />
         <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         {/* Mobile overlay backdrop */}
@@ -155,7 +256,14 @@ export default function FolioApp() {
               setShowSync(false);
             }}
             onCollapse={() => setSidebarOpen(false)}
-            onOpenSync={() => setShowSync(true)}
+            onOpenSync={() => {
+              setShowSync(true);
+              setShowDevices(false);
+              setMirrorTarget(null);
+              setSelectedNoteId(null);
+              if (isMobile) setSidebarOpen(false);
+            }}
+            onOpenDevices={openDevices}
           />
         </div>
 
@@ -264,7 +372,19 @@ export default function FolioApp() {
 
           {/* Editor / Sync panel */}
           <div className="editor-area" data-testid="editor-area">
-            {showSync ? (
+            {mirrorTarget ? (
+              <MirrorView deviceId={mirrorTarget} onClose={() => setMirrorTarget(null)} />
+            ) : showDevices ? (
+              <DevicesPage
+                onBack={() => setShowDevices(false)}
+                onMirror={(id) => {
+                  setShowDevices(false);
+                  setMirrorTarget(id);
+                }}
+                onShare={(req) => setShareRequest(req)}
+                onSaveAsNote={saveAsNote}
+              />
+            ) : showSync ? (
               <SyncPage onBack={() => setShowSync(false)} />
             ) : selectedNoteId && selectedNote ? (
               <Editor
@@ -275,6 +395,9 @@ export default function FolioApp() {
                 sidebarOpen={sidebarOpen}
                 onDelete={() => deleteNoteMutation.mutate(selectedNoteId)}
                 autoFocusTitle={autoFocusTitle}
+                initialScroll={initialScroll}
+                onBack={() => setSelectedNoteId(null)}
+                onOpenShare={(noteId) => setShareRequest({ noteId, noteTitle: selectedNote.title })}
               />
             ) : (
               <div className="empty-state">
@@ -314,6 +437,8 @@ export default function FolioApp() {
             )}
           </div>
         </div>
+        {!mirrorTarget && <RelayBanner currentNoteId={selectedNoteId} />}
+        <ShareDialog request={shareRequest} onClose={() => setShareRequest(null)} />
       </div>
     </TooltipProvider>
   );

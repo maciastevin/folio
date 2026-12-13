@@ -7,7 +7,7 @@
  *   - Navigation (HTML): Network-first, fallback to cached shell
  */
 
-const CACHE_NAME = "folio-v1";
+const CACHE_NAME = "folio-v2";
 const SHELL_URL = "/";
 
 // Assets to pre-cache on install (the app shell)
@@ -50,6 +50,12 @@ self.addEventListener("fetch", (event) => {
   const isFontRequest = url.hostname === "api.fontshare.com" || url.hostname.endsWith("fontshare.com");
   if (request.method !== "GET" && !isFontRequest) {
     // For mutating API requests — just pass through; the client handles queueing
+    return;
+  }
+
+  // Live cross-device traffic (event stream, polling, mirroring, shared files):
+  // always straight to the network, never cached.
+  if (url.pathname.startsWith("/api/continuity/")) {
     return;
   }
 
@@ -114,6 +120,18 @@ async function cacheFirstWithNetwork(request) {
     return new Response("Offline", { status: 503 });
   }
 }
+
+// ── Notification click: bring Folio to the front ─────────────────────────────
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((c) => "focus" in c);
+      if (existing) return existing.focus();
+      return self.clients.openWindow("/?devices=1");
+    })
+  );
+});
 
 // ── Message: skip waiting ─────────────────────────────────────────────────────
 self.addEventListener("message", (event) => {
