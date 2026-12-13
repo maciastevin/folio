@@ -26,7 +26,15 @@ function cleanDevice(d) {
     name: str(d.name, 60).trim() || "Device",
     kind: KINDS.has(d.kind) ? d.kind : "desktop",
     platform: str(d.platform, 40) || "Web",
+    features: cleanFeatures(d.features),
   };
+}
+
+const FEATURE_KEYS = ["mirroring", "liveSync", "relay", "sharing", "clipboard"];
+function cleanFeatures(f) {
+  const out = {};
+  for (const k of FEATURE_KEYS) out[k] = !(f && f[k] === false);
+  return out;
 }
 
 function cleanActivity(a) {
@@ -47,6 +55,7 @@ const deviceRow = (r, t) => ({
   name: r.name,
   kind: r.kind,
   platform: r.platform,
+  features: cleanFeatures(r.features),
   activity: r.activity || null,
   lastSeen: Number(r.last_seen),
   online: t - Number(r.last_seen) < ONLINE_MS,
@@ -71,10 +80,11 @@ export default async function handler(req, res) {
       if (!device) return res.status(400).json({ error: "Missing device" });
       const activity = cleanActivity(body.activity);
 
-      await sql`insert into devices (owner_id, id, name, kind, platform, activity, last_seen, created_at)
-        values (${uid}, ${device.id}, ${device.name}, ${device.kind}, ${device.platform}, ${activity ? JSON.stringify(activity) : null}::jsonb, ${t}, ${t})
+      await sql`insert into devices (owner_id, id, name, kind, platform, features, activity, last_seen, created_at)
+        values (${uid}, ${device.id}, ${device.name}, ${device.kind}, ${device.platform}, ${JSON.stringify(device.features)}::jsonb,
+          ${activity ? JSON.stringify(activity) : null}::jsonb, ${t}, ${t})
         on conflict (owner_id, id) do update set name = excluded.name, kind = excluded.kind,
-          platform = excluded.platform, last_seen = excluded.last_seen,
+          platform = excluded.platform, features = excluded.features, last_seen = excluded.last_seen,
           -- keep the time the device opened what it has open, so others can tell what's recent
           activity = case
             when devices.activity->>'view' = excluded.activity->>'view'
@@ -114,7 +124,10 @@ export default async function handler(req, res) {
       }
 
       let frame = null;
-      if (watching) {
+      let mirrorBlocked = false;
+      const target = watching ? deviceRows.find((r) => r.id === watching) : null;
+      if (target && cleanFeatures(target.features).mirroring === false) mirrorBlocked = true;
+      if (watching && !mirrorBlocked) {
         const since = Number(body.frameSince) || 0;
         const rows = await sql`select page_id, title, strokes, show_grid, width, height, updated_at from mirror_frames
           where owner_id = ${uid} and device_id = ${watching} and updated_at > ${since}`;
@@ -152,6 +165,7 @@ export default async function handler(req, res) {
         devices: deviceRows.map((r) => deviceRow(r, t)),
         watched: watchedRows.length > 0,
         frame,
+        mirrorBlocked,
         pageUpdatedAt,
       });
     }
