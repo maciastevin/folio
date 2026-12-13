@@ -28,7 +28,7 @@ export default function ShareDialog({
   request: ShareRequest | null;
   onClose: () => void;
 }) {
-  const { others, shareNote, shareText, shareFiles } = useContinuity();
+  const { others, shareNote, shareText, shareFiles, maxFileBytes } = useContinuity();
   const { toast } = useToast();
   const [to, setTo] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("text");
@@ -164,7 +164,7 @@ export default function ShareDialog({
           <div className={`dropzone ${dragging ? "dragging" : ""}`} onClick={() => fileInput.current?.click()}>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} data-testid="input-share-files" />
             {files.length === 0 ? (
-              <span>Drop files here or tap to choose · up to 25 MB each</span>
+              <span>Drop files here or tap to choose · up to {Math.round(maxFileBytes / 1024 / 1024)} MB each</span>
             ) : (
               <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 4 }} onClick={(e) => e.stopPropagation()}>
                 {files.map((f, i) => (

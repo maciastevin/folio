@@ -74,7 +74,12 @@ interface ContinuityContextValue {
   setNavigator: (fn: Navigator | null) => void;
   openNote: (noteId: number, scroll?: number) => void;
   requestNotifications: () => Promise<NotificationPermission | "unsupported">;
+  maxFileBytes: number;
+  /** where the server keeps data; "temporary" means it will be lost */
+  storage: StorageMode | null;
 }
+
+export type StorageMode = "postgres" | "embedded" | "temporary";
 
 const Ctx = createContext<ContinuityContextValue | null>(null);
 
@@ -107,6 +112,9 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
   const [mirrorFrames, setMirrorFrames] = useState<Record<string, MirrorFrame>>({});
   const [watching, setWatching] = useState<string | null>(null);
   const [registered, setRegistered] = useState(false);
+  const [transport, setTransport] = useState<"sse" | "poll">("sse");
+  const [maxFileBytes, setMaxFileBytes] = useState(MAX_SHARE_FILE_BYTES);
+  const [storage, setStorage] = useState<StorageMode | null>(null);
 
   const seqRef = useRef(0);
   const settingsRef = useRef(settings);
@@ -246,6 +254,9 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
         seqRef.current = data.seq ?? 0;
         setDevices(data.devices ?? []);
         if (data.clipboard) setClipboard(data.clipboard);
+        if (data.transport === "poll") setTransport("poll");
+        if (data.maxFileBytes) setMaxFileBytes(data.maxFileBytes);
+        if (data.storage) setStorage(data.storage);
         setRegistered(true);
         refreshInbox();
       } catch {
@@ -332,13 +343,14 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
       };
     };
 
-    startStream();
+    if (transport === "poll") startPolling();
+    else startStream();
     return () => {
       stopped = true;
       es?.close();
       if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [registered, me.id, handleEvent]);
+  }, [registered, transport, me.id, handleEvent]);
 
   // ── Presence + activity heartbeat ─────────────────────────────────────────
   const sendHeartbeat = useCallback(() => {
@@ -428,8 +440,12 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
   const shareFiles = useCallback(
     async (files: File[], to: string | null) => {
       for (const file of files) {
-        if (file.size > MAX_SHARE_FILE_BYTES) {
-          toast({ title: `${file.name} is too large`, description: "Files up to 25 MB can be shared.", variant: "destructive" });
+        if (file.size > maxFileBytes) {
+          toast({
+            title: `${file.name} is too large`,
+            description: `Files up to ${Math.round(maxFileBytes / 1024 / 1024)} MB can be shared.`,
+            variant: "destructive",
+          });
           continue;
         }
         const params = new URLSearchParams({ from: me.id, name: file.name, mime: file.type || "application/octet-stream" });
@@ -442,7 +458,7 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error(`Couldn't send ${file.name}`);
       }
     },
-    [me.id, toast],
+    [me.id, toast, maxFileBytes],
   );
 
   const relayNote = useCallback(
@@ -524,6 +540,8 @@ export function ContinuityProvider({ children }: { children: ReactNode }) {
     setNavigator,
     openNote,
     requestNotifications,
+    maxFileBytes,
+    storage,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,45 +1,45 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export type SyncProvider = "google" | "onedrive";
 
-export const notebooks = sqliteTable("notebooks", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const notebooks = pgTable("notebooks", {
+  id: serial("id").primaryKey(),
   name: text("name").notNull(),
   emoji: text("emoji").notNull().default("📓"),
   sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });
 
-export const notes = sqliteTable("notes", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  notebookId: integer("notebook_id").references(() => notebooks.id),
+export const notes = pgTable("notes", {
+  id: serial("id").primaryKey(),
+  notebookId: integer("notebook_id").references(() => notebooks.id, { onDelete: "set null" }),
   title: text("title").notNull().default("Untitled"),
   content: text("content").notNull().default(""),
   plainText: text("plain_text").notNull().default(""),
-  isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
+  isPinned: boolean("is_pinned").notNull().default(false),
   inkStrokes: text("ink_strokes").notNull().default("[]"),
   // Cloud sync
   googleFileId: text("google_file_id"),
   onedriveFileId: text("onedrive_file_id"),
-  syncedAt: integer("synced_at", { mode: "timestamp" }),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
   syncStatus: text("sync_status").default("local"), // local | synced | pending | error
-  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });
 
 // OAuth tokens per provider (one row per provider)
-export const syncTokens = sqliteTable("sync_tokens", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const syncTokens = pgTable("sync_tokens", {
+  id: serial("id").primaryKey(),
   provider: text("provider").notNull().unique(), // 'google' | 'onedrive'
   accessToken: text("access_token").notNull(),
   refreshToken: text("refresh_token"),
-  expiresAt: integer("expires_at", { mode: "timestamp" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
   email: text("email"),
   folderId: text("folder_id"), // cached cloud folder ID
-  lastSyncAt: integer("last_sync_at", { mode: "timestamp" }),
-  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });
 
 export const insertSyncTokenSchema = createInsertSchema(syncTokens).omit({ id: true, createdAt: true });

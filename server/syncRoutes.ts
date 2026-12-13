@@ -16,8 +16,8 @@ function getRedirectBase(req: any): string {
 export function registerSyncRoutes(app: Express) {
 
   // ── Status ─────────────────────────────────────────────────────────────
-  app.get("/api/sync/status", (_req, res) => {
-    const tokens = storage.getAllSyncTokens();
+  app.get("/api/sync/status", async (_req, res) => {
+    const tokens = await storage.getAllSyncTokens();
     const providers = ["google", "onedrive"].map((p) => {
       const token = tokens.find((t) => t.provider === p);
       return {
@@ -79,7 +79,7 @@ export function registerSyncRoutes(app: Express) {
       });
       const userData = await userRes.json() as any;
 
-      storage.upsertSyncToken({
+      await storage.upsertSyncToken({
         provider: "google",
         accessToken: tokenData.access_token,
         refreshToken: tokenData.refresh_token ?? null,
@@ -144,7 +144,7 @@ export function registerSyncRoutes(app: Express) {
       });
       const userData = await userRes.json() as any;
 
-      storage.upsertSyncToken({
+      await storage.upsertSyncToken({
         provider: "onedrive",
         accessToken: tokenData.access_token,
         refreshToken: tokenData.refresh_token ?? null,
@@ -195,16 +195,16 @@ export function registerSyncRoutes(app: Express) {
     }
   });
 
-  app.delete("/api/sync/disconnect/:provider", (req, res) => {
+  app.delete("/api/sync/disconnect/:provider", async (req, res) => {
     const provider = req.params.provider;
-    storage.deleteSyncToken(provider);
+    await storage.deleteSyncToken(provider);
     // Clear cloud IDs from notes for this provider
-    const notes = storage.getAllNotes();
+    const notes = await storage.getAllNotes();
     for (const note of notes) {
       if (provider === "google" && note.googleFileId) {
-        storage.updateNote(note.id, { googleFileId: null, syncStatus: "local" });
+        await storage.updateNote(note.id, { googleFileId: null, syncStatus: "local" });
       } else if (provider === "onedrive" && note.onedriveFileId) {
-        storage.updateNote(note.id, { onedriveFileId: null, syncStatus: "local" });
+        await storage.updateNote(note.id, { onedriveFileId: null, syncStatus: "local" });
       }
     }
     res.json({ ok: true });

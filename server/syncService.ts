@@ -28,7 +28,7 @@ async function refreshGoogleToken(token: SyncToken): Promise<string> {
   if (!data.access_token) throw new Error(`Google token refresh failed: ${JSON.stringify(data)}`);
 
   const expiresAt = new Date(Date.now() + data.expires_in * 1000);
-  storage.upsertSyncToken({
+  await storage.upsertSyncToken({
     ...token,
     accessToken: data.access_token,
     expiresAt,
@@ -56,7 +56,7 @@ async function refreshOneDriveToken(token: SyncToken): Promise<string> {
   if (!data.access_token) throw new Error(`OneDrive token refresh failed: ${JSON.stringify(data)}`);
 
   const expiresAt = new Date(Date.now() + data.expires_in * 1000);
-  storage.upsertSyncToken({
+  await storage.upsertSyncToken({
     ...token,
     accessToken: data.access_token,
     expiresAt,
@@ -65,7 +65,7 @@ async function refreshOneDriveToken(token: SyncToken): Promise<string> {
 }
 
 async function getValidToken(provider: "google" | "onedrive"): Promise<string> {
-  const token = storage.getSyncToken(provider);
+  const token = await storage.getSyncToken(provider);
   if (!token) throw new Error(`${provider} not connected`);
 
   // Refresh if expired or within 5 min of expiry
@@ -118,7 +118,7 @@ function safeFileName(title: string): string {
 // ── Google Drive ───────────────────────────────────────────────────────────
 
 async function googleGetOrCreateFolder(accessToken: string): Promise<string> {
-  const token = storage.getSyncToken("google");
+  const token = await storage.getSyncToken("google");
 
   // Use cached folder ID
   if (token?.folderId) {
@@ -141,7 +141,7 @@ async function googleGetOrCreateFolder(accessToken: string): Promise<string> {
   const searchData = await search.json() as any;
   if (searchData.files?.length > 0) {
     const folderId = searchData.files[0].id;
-    if (token) storage.upsertSyncToken({ ...token, folderId });
+    if (token) await storage.upsertSyncToken({ ...token, folderId });
     return folderId;
   }
 
@@ -152,7 +152,7 @@ async function googleGetOrCreateFolder(accessToken: string): Promise<string> {
     body: JSON.stringify({ name: FOLDER_NAME, mimeType: "application/vnd.google-apps.folder" }),
   });
   const folder = await create.json() as any;
-  if (token) storage.upsertSyncToken({ ...token, folderId: folder.id });
+  if (token) await storage.upsertSyncToken({ ...token, folderId: folder.id });
   return folder.id;
 }
 
@@ -208,7 +208,7 @@ async function googleReadFile(accessToken: string, fileId: string): Promise<stri
 // ── OneDrive ───────────────────────────────────────────────────────────────
 
 async function onedriveGetOrCreateFolder(accessToken: string): Promise<string> {
-  const token = storage.getSyncToken("onedrive");
+  const token = await storage.getSyncToken("onedrive");
 
   if (token?.folderId) {
     const check = await fetch(
@@ -226,7 +226,7 @@ async function onedriveGetOrCreateFolder(accessToken: string): Promise<string> {
 
   if (res.ok) {
     const data = await res.json() as any;
-    if (token) storage.upsertSyncToken({ ...token, folderId: data.id });
+    if (token) await storage.upsertSyncToken({ ...token, folderId: data.id });
     return data.id;
   }
 
@@ -241,7 +241,7 @@ async function onedriveGetOrCreateFolder(accessToken: string): Promise<string> {
     }),
   });
   const folder = await create.json() as any;
-  if (token) storage.upsertSyncToken({ ...token, folderId: folder.id });
+  if (token) await storage.upsertSyncToken({ ...token, folderId: folder.id });
   return folder.id;
 }
 
@@ -287,7 +287,7 @@ async function onedriveReadFile(accessToken: string, fileId: string): Promise<st
 
 export async function pushNotesToProvider(provider: "google" | "onedrive"): Promise<{ pushed: number; errors: string[] }> {
   const accessToken = await getValidToken(provider);
-  const notes = storage.getAllNotes();
+  const notes = await storage.getAllNotes();
   const errors: string[] = [];
   let pushed = 0;
 
@@ -312,7 +312,7 @@ export async function pushNotesToProvider(provider: "google" | "onedrive"): Prom
         jsonFileId = await onedriveUpsertFile(accessToken, folderId, `${safeName}.json`, jsonContent, null);
       }
 
-      storage.updateNote(note.id, {
+      await storage.updateNote(note.id, {
         ...(provider === "google" ? { googleFileId: mdFileId } : { onedriveFileId: mdFileId }),
         syncStatus: "synced",
         syncedAt: new Date(),
@@ -321,13 +321,13 @@ export async function pushNotesToProvider(provider: "google" | "onedrive"): Prom
       pushed++;
     } catch (err: any) {
       errors.push(`Note "${note.title}": ${err.message}`);
-      storage.updateNote(note.id, { syncStatus: "error" });
+      await storage.updateNote(note.id, { syncStatus: "error" });
     }
   }
 
   // Update last sync time
-  const token = storage.getSyncToken(provider);
-  if (token) storage.upsertSyncToken({ ...token, lastSyncAt: new Date() });
+  const token = await storage.getSyncToken(provider);
+  if (token) await storage.upsertSyncToken({ ...token, lastSyncAt: new Date() });
 
   return { pushed, errors };
 }
@@ -361,7 +361,7 @@ export async function pullNotesFromProvider(provider: "google" | "onedrive"): Pr
       const cloudUpdatedAt = cloudNote.updatedAt ? new Date(cloudNote.updatedAt).getTime() : 0;
 
       // Find existing local note by cloud file ID or title match
-      const allLocal = storage.getAllNotes();
+      const allLocal = await storage.getAllNotes();
       const localMatch = allLocal.find((n) =>
         (provider === "google" && n.googleFileId === file.id) ||
         (provider === "onedrive" && n.onedriveFileId === file.id) ||
@@ -372,7 +372,7 @@ export async function pullNotesFromProvider(provider: "google" | "onedrive"): Pr
         const localUpdatedAt = localMatch.updatedAt ? new Date(localMatch.updatedAt).getTime() : 0;
         // Conflict resolution: cloud wins if newer
         if (cloudUpdatedAt > localUpdatedAt) {
-          storage.updateNote(localMatch.id, {
+          await storage.updateNote(localMatch.id, {
             title: cloudNote.title,
             content: cloudNote.content,
             plainText: cloudNote.plainText,
@@ -385,7 +385,7 @@ export async function pullNotesFromProvider(provider: "google" | "onedrive"): Pr
         }
       } else {
         // Import as new note
-        storage.createNote({
+        await storage.createNote({
           title: cloudNote.title || "Untitled",
           content: cloudNote.content || "",
           plainText: cloudNote.plainText || "",
@@ -403,8 +403,8 @@ export async function pullNotesFromProvider(provider: "google" | "onedrive"): Pr
     }
   }
 
-  const token = storage.getSyncToken(provider);
-  if (token) storage.upsertSyncToken({ ...token, lastSyncAt: new Date() });
+  const token = await storage.getSyncToken(provider);
+  if (token) await storage.upsertSyncToken({ ...token, lastSyncAt: new Date() });
 
   return { imported, updated, errors };
 }

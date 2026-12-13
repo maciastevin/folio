@@ -135,6 +135,14 @@ export default function DevicesPage({ onBack, onMirror, onShare, onSaveAsNote }:
       </div>
 
       <div className="devices-body">
+        {c.storage === "temporary" && (
+          <div className="storage-warning" role="alert" data-testid="storage-warning">
+            <strong>Notes aren't being saved permanently.</strong> This server has no database connected, so notes and
+            devices are kept in temporary storage and will disappear. Add your Supabase connection string as
+            <code> DATABASE_URL</code> in your hosting settings.
+          </div>
+        )}
+
         {/* Hero */}
         <section className="devices-hero">
           <h1>Borderless. Barrier-free.</h1>
