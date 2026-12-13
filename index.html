@@ -154,6 +154,67 @@
   #share li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
   #shareMsg { min-height: 20px; margin: 4px 0 0; font-size: 13px; color: var(--slate); }
 
+  /* devices: presence, Continue on, mirroring, Quick Share, clipboard */
+  #devices { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); max-height: 86vh;
+    overflow-y: auto; background: #fff; border: 1px solid var(--hair); border-radius: 12px; padding: 20px; z-index: 6; display: none;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12); }
+  #devices.open { display: block; }
+  #devices .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  #devices h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  #devices h3 { margin: 24px 0 4px; font-size: 14px; font-weight: 600; color: var(--slate); }
+  #devices .sub { margin: 0 0 8px; font-size: 14px; color: var(--slate); }
+  #devices ul { list-style: none; margin: 0; padding: 0; }
+  .dev { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--hair); flex-wrap: wrap; }
+  .dev .who { flex: 1; min-width: 160px; }
+  .dev .name { display: block; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .meta { display: block; font-size: 13px; color: var(--slate); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hair-strong); flex-shrink: 0; }
+  .dot.on { background: #1aae39; }
+  #qsText { width: 100%; min-height: 72px; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--hair-strong);
+    font: inherit; font-size: 15px; -webkit-user-select: text; user-select: text; }
+  #qsText:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .qs-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .qs-row select { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--hair-strong); background: #fff; font-size: 14px; flex: 1; min-width: 150px; }
+  .qs-row .push { margin-left: auto; }
+  #qsFileName { font-size: 13px; color: var(--slate); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .msg { min-height: 20px; margin: 6px 0 0; font-size: 13px; color: var(--slate); }
+  .msg.error { color: var(--error); }
+  .clip { font-size: 14px; padding: 8px 10px; border-radius: 8px; background: var(--surface-soft); border: 1px solid var(--hair-soft);
+    white-space: pre-wrap; word-break: break-word; max-height: 96px; overflow: hidden; -webkit-user-select: text; user-select: text; }
+  .clip.none { color: var(--stone); }
+  .inbox-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--hair); flex-wrap: wrap; }
+  .inbox-item .what { flex: 1; min-width: 160px; }
+  .inbox-item .text { display: block; font-size: 14px; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; -webkit-user-select: text; user-select: text; }
+  .inbox-item .acts { display: flex; gap: 4px; }
+  .inbox-item .meta { display: block; font-size: 13px; color: var(--slate); }
+  #mirrorNote { display: none; font-size: 13px; color: var(--accent); white-space: nowrap; }
+  body.watched #mirrorNote { display: inline; }
+
+  /* notices from other devices */
+  #toasts { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 7;
+    display: flex; flex-direction: column; gap: 8px; width: min(460px, calc(100vw - 24px)); pointer-events: none; }
+  .toast { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; background: #fff;
+    border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.08); }
+  .toast .body { flex: 1; min-width: 0; font-size: 14px; }
+  .toast .body b { font-weight: 600; }
+  .toast .body span { display: block; color: var(--slate); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast .acts { display: flex; gap: 4px; flex-shrink: 0; }
+
+  /* watching another device's page */
+  #mirror { position: fixed; inset: 0; z-index: 8; background: var(--surface); display: none; flex-direction: column; }
+  #mirror.open { display: flex; }
+  #mirror .mbar { min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; padding-top: env(safe-area-inset-top);
+    background: #fff; border-bottom: 1px solid var(--hair); }
+  #mirror .mtitle { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #mirror .mtitle b { font-weight: 600; }
+  #mirror .mtitle span { color: var(--slate); }
+  #mirrorArea { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 0; }
+  #mirrorPaper { position: relative; background: #fff; border: 1px solid var(--hair); border-radius: 8px; overflow: hidden; }
+  #mirrorPaper canvas { position: absolute; inset: 0; touch-action: auto; }
+  #mirrorMsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 24px; color: var(--slate); font-size: 15px; }
+
   /* phones and small iPads: sidebar becomes a drawer */
   @media (max-width: 899px) {
     #toc { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 4; transform: translateX(-105%);
@@ -166,6 +227,12 @@
     .homebar h1 { font-size: 28px; }
     #tools { top: 8px; }
     .bar-right #status { display: none; }
+    body.watched .bar-right #mirrorNote { display: none; }
+  }
+  @media (max-width: 599px) {
+    #export { display: none; }
+    .bar-right { gap: 4px; }
+    #bar .btn { padding: 0 8px; }
   }
 </style>
 </head>
@@ -186,6 +253,7 @@
       <h1>Notebooks</h1>
       <div class="acts">
         <button id="newNb" class="btn primary">New notebook</button>
+        <button id="devicesHome" class="btn">Devices</button>
         <button id="signOut" class="btn text">Sign out</button>
       </div>
     </div>
@@ -223,6 +291,8 @@
         <span id="status">Saved</span>
         <button id="prevPage" aria-label="Previous page">‹</button>
         <button id="nextPage" aria-label="Next page">›</button>
+        <span id="mirrorNote">Shown on another device</span>
+        <button id="devicesBtn" class="btn text">Devices</button>
         <button id="shareBtn" class="btn">Share</button>
         <button id="export" class="btn text">Save PNG</button>
       </div>
@@ -280,6 +350,51 @@
   <ul id="shareList"></ul>
 </div>
 
+<div id="devices" role="dialog" aria-label="Devices" aria-modal="true">
+  <div class="head">
+    <h2>Your devices</h2>
+    <button id="devicesClose" class="btn text">Done</button>
+  </div>
+  <p class="sub">Every phone, tablet and computer signed in to your account. Only you can see them.</p>
+  <ul id="deviceList"></ul>
+
+  <h3>Quick Share</h3>
+  <textarea id="qsText" placeholder="Type a note or paste a link" aria-label="Text or link to send"></textarea>
+  <div class="qs-row">
+    <select id="qsTo" aria-label="Send to"></select>
+    <button id="qsFileBtn" class="btn">Add file</button>
+    <input id="qsFile" type="file" hidden />
+    <button id="qsSend" class="btn primary push">Send</button>
+  </div>
+  <span id="qsFileName"></span>
+  <p id="qsMsg" class="msg"></p>
+
+  <h3>Shared clipboard</h3>
+  <div id="clipLatest" class="clip none">Nothing copied yet.</div>
+  <div class="qs-row">
+    <button id="clipCopy" class="btn" disabled>Copy here</button>
+    <button id="clipSend" class="btn">Send my clipboard</button>
+  </div>
+  <p id="clipMsg" class="msg"></p>
+
+  <h3>Received</h3>
+  <ul id="inboxList"></ul>
+</div>
+
+<div id="mirror" role="dialog" aria-label="Mirrored screen">
+  <div class="mbar">
+    <div class="mtitle" id="mirrorTitle"></div>
+    <button id="mirrorOpen" class="btn" hidden>Open here</button>
+    <button id="mirrorStop" class="btn text">Stop</button>
+  </div>
+  <div id="mirrorArea">
+    <div id="mirrorPaper"><canvas id="mirrorCanvas"></canvas></div>
+    <div id="mirrorMsg">Waiting for the other device…</div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -297,6 +412,7 @@
   let dpr = window.devicePixelRatio || 1;
   let inEditor = false;
   let lastInk = 0;
+  let mirrorRev = 0; // bumps whenever what's on the page changes, so a mirrored view knows to update
 
   // What's open right now
   const state = {
@@ -312,10 +428,10 @@
   const isOwner = () => !!state.page && state.page.permission === "owner";
 
   // ---------- API ----------
-  async function api(method, action, params = {}, body) {
+  async function api(method, action, params = {}, body, path = "/api/data") {
     const qs = new URLSearchParams({ action, ...params }).toString();
     const token = await clerk.session.getToken();
-    const res = await fetch("/api/data?" + qs, {
+    const res = await fetch(path + "?" + qs, {
       method,
       headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
@@ -382,6 +498,7 @@
 
   function showSignIn() {
     appStarted = false;
+    stopContinuity();
     signin.hidden = false;
     home.hidden = true;
     setEditor(false);
@@ -392,6 +509,7 @@
     signinMessage("");
     signin.hidden = true;
     showHome();
+    startContinuity();
   }
 
   function setEditor(on) {
@@ -576,6 +694,8 @@
       applyPermission();
       rerender();
       renderToc();
+      updateHandoff();
+      syncSoon(0);
     } catch (e) {
       alert(e.message);
     }
@@ -666,37 +786,38 @@
   }
 
   // ---------- drawing ----------
-  function drawSegment(s, a, b) {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (s.tool === "eraser") { ctx.globalCompositeOperation = "destination-out"; ctx.strokeStyle = "#000"; }
-    else { ctx.strokeStyle = s.color; }
+  // c and k let the mirror view draw another device's page at its own scale.
+  function drawSegment(s, a, b, c = ctx, k = dpr) {
+    c.save();
+    c.setTransform(k, 0, 0, k, 0, 0);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    if (s.tool === "eraser") { c.globalCompositeOperation = "destination-out"; c.strokeStyle = "#000"; }
+    else { c.strokeStyle = s.color; }
     const pressure = b.p || 0.5;
-    ctx.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-    ctx.restore();
+    c.lineWidth = Math.max(1, s.width * (0.6 + 0.8 * pressure));
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.lineTo(b.x, b.y);
+    c.stroke();
+    c.restore();
   }
 
-  function drawDot(s, p) {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (s.tool === "eraser") { ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "#000"; }
-    else { ctx.fillStyle = s.color; }
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, Math.max(1, s.width / 2), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  function drawDot(s, p, c = ctx, k = dpr) {
+    c.save();
+    c.setTransform(k, 0, 0, k, 0, 0);
+    if (s.tool === "eraser") { c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; }
+    else { c.fillStyle = s.color; }
+    c.beginPath();
+    c.arc(p.x, p.y, Math.max(1, s.width / 2), 0, Math.PI * 2);
+    c.fill();
+    c.restore();
   }
 
-  function drawShape(c, s) {
+  function drawShape(c, s, k = dpr) {
     const a = s.a, b = s.b;
     c.save();
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.setTransform(k, 0, 0, k, 0, 0);
     c.strokeStyle = s.color;
     c.lineWidth = Math.max(1, s.width);
     c.lineCap = "round";
@@ -742,6 +863,7 @@
     $("grid").classList.toggle("on", showGrid);
     hint.hidden = !p || p.strokes.length > 0;
     updateNav();
+    mirrorRev++;
   }
 
   function clearPreview() {
@@ -853,6 +975,7 @@
       current.b = { x: p.x, y: p.y };
       clearPreview();
       drawShape(pctx, current);
+      mirrorRev++;
       return;
     }
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
@@ -864,6 +987,7 @@
       drawSegment(current, last, p);
       pts.push(p);
     }
+    mirrorRev++;
   });
 
   function endStroke(e) {
@@ -899,6 +1023,7 @@
     // The stroke is already on screen, so skip a full redraw (which stalls on busy pages).
     state.page.strokes.push(s);
     hint.hidden = true;
+    mirrorRev++;
     scheduleSave();
   }
   canvas.addEventListener("pointerup", endStroke);
@@ -1169,7 +1294,7 @@
   $("newPage").onclick = addPage;
   $("shareBtn").onclick = openShare;
   $("shareClose").onclick = closeShare;
-  modalBack.onclick = closeShare;
+  modalBack.onclick = () => { closeShare(); closeDevices(); };
   $("shareScope").onchange = loadShares;
   $("shareAdd").onclick = addShare;
   $("shareEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") addShare(); });
@@ -1194,10 +1319,647 @@
       e.preventDefault();
       $("undo").click();
     }
-    if (e.key === "Escape") { closeToc(); closeShare(); }
+    if (e.key === "Escape") { closeToc(); closeShare(); closeDevices(); stopMirror(); }
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
   setInterval(poll, 4000);
+
+  // ---------- devices: presence, Continue on, mirroring, Quick Share, clipboard ----------
+  // Every signed-in browser is a device. Devices check in every couple of seconds and pick up
+  // anything sent to them. Everything is tied to the signed-in account on the server.
+  const capi = (method, action, params, body) => api(method, action, params, body, "/api/continuity");
+  const devicesEl = $("devices"), toastsEl = $("toasts"), mirrorEl = $("mirror");
+
+  function detectDevice() {
+    const ua = navigator.userAgent;
+    const touch = navigator.maxTouchPoints > 1;
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) return { platform: "iPad", kind: "tablet" };
+    if (/iPhone|iPod/.test(ua)) return { platform: "iPhone", kind: "phone" };
+    if (/Android/.test(ua)) return /Mobile/.test(ua) ? { platform: "Android phone", kind: "phone" } : { platform: "Android tablet", kind: "tablet" };
+    if (/CrOS/.test(ua)) return { platform: "Chromebook", kind: "desktop" };
+    if (/Mac/.test(ua)) return { platform: "Mac", kind: "desktop" };
+    if (/Win/.test(ua)) return { platform: "Windows PC", kind: "desktop" };
+    if (/Linux/.test(ua)) return { platform: "Linux PC", kind: "desktop" };
+    return { platform: "Browser", kind: "desktop" };
+  }
+
+  function loadDevice() {
+    const found = detectDevice();
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("folio.device") || "null"); } catch { saved = null; }
+    if (!saved || !saved.id) {
+      const rand = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^A-Za-z0-9]/g, "");
+      saved = { id: "d" + rand.slice(0, 20), name: found.platform };
+      localStorage.setItem("folio.device", JSON.stringify(saved));
+    }
+    return { id: saved.id, name: saved.name || found.platform, kind: found.kind, platform: found.platform };
+  }
+
+  const cont = {
+    me: loadDevice(),
+    lastSeq: null,
+    devices: [],
+    serverNow: 0,
+    watched: false,       // another device is mirroring this one
+    watching: null,       // the device this one is mirroring
+    frameSince: 0,
+    frame: null,
+    timer: null,
+    running: false,
+    inFlight: false,
+    sentRev: -1,
+    publishing: false,
+    dismissed: JSON.parse(sessionStorage.getItem("folio.handoffSeen") || "{}"),
+    file: null,
+  };
+
+  const deviceName = (id) => {
+    if (id === cont.me.id) return "this device";
+    const d = cont.devices.find((x) => x.id === id);
+    return d ? d.name : "another device";
+  };
+
+  function ago(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return "just now";
+    const m = Math.round(s / 60);
+    if (m < 60) return m + " min ago";
+    const h = Math.round(m / 60);
+    if (h < 24) return h + " hr ago";
+    const d = Math.round(h / 24);
+    return d + (d === 1 ? " day ago" : " days ago");
+  }
+
+  function activityNow() {
+    if (inEditor && state.page) {
+      return { view: "page", pageId: state.page.id, pageTitle: state.page.title, notebookTitle: state.notebook ? state.notebook.title : "" };
+    }
+    return { view: "home" };
+  }
+
+  function startContinuity() {
+    if (cont.running) return;
+    cont.running = true;
+    cont.lastSeq = null;
+    syncSoon(0);
+  }
+
+  function stopContinuity() {
+    cont.running = false;
+    clearTimeout(cont.timer);
+    stopMirror();
+    setWatched(false);
+    toastsEl.innerHTML = "";
+  }
+
+  function syncSoon(ms) {
+    clearTimeout(cont.timer);
+    if (!cont.running) return;
+    cont.timer = setTimeout(syncTick, ms == null ? (cont.watching || cont.watched ? 1000 : 2000) : ms);
+  }
+
+  async function syncTick() {
+    if (!cont.running) return;
+    if (document.hidden || cont.inFlight) return syncSoon();
+    cont.inFlight = true;
+    try {
+      const r = await capi("POST", "sync", {}, {
+        device: cont.me,
+        activity: activityNow(),
+        after: cont.lastSeq,
+        watching: cont.watching,
+        frameSince: cont.frameSince,
+        pageId: inEditor && state.page ? state.page.id : null,
+      });
+      cont.serverNow = r.now;
+      cont.devices = r.devices;
+      const first = cont.lastSeq == null;
+      cont.lastSeq = r.lastSeq;
+      if (!first) for (const ev of r.events) handleEvent(ev);
+      setWatched(r.watched);
+      if (cont.watching && r.frame) { cont.frameSince = r.frame.updatedAt; cont.frame = r.frame; paintMirror(); }
+      if (cont.watching) updateMirrorTitle();
+      // The open page was saved somewhere else: pull it now rather than on the next slow check.
+      if (r.pageUpdatedAt && state.page && r.pageUpdatedAt > state.page.updated_at) poll();
+      updateHandoff();
+      if (devicesEl.classList.contains("open")) renderDevices();
+    } catch { /* offline or signed out; try again shortly */ }
+    finally {
+      cont.inFlight = false;
+      syncSoon();
+    }
+  }
+
+  // ---------- notices ----------
+  function toast(title, detail, actions, { key, sticky } = {}) {
+    if (key) { const old = toastsEl.querySelector('[data-key="' + key + '"]'); if (old) old.remove(); }
+    const t = document.createElement("div");
+    t.className = "toast";
+    if (key) t.dataset.key = key;
+    const body = document.createElement("div");
+    body.className = "body";
+    const b = document.createElement("b");
+    b.textContent = title;
+    body.appendChild(b);
+    if (detail) { const sp = document.createElement("span"); sp.textContent = detail; body.appendChild(sp); }
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    const close = () => { t.remove(); clearTimeout(t._timer); };
+    for (const a of actions) {
+      const btn = document.createElement("button");
+      btn.className = a.primary ? "btn" : "btn text";
+      btn.textContent = a.label;
+      btn.onclick = async () => { if (a.keep !== true) close(); await a.onClick(); };
+      acts.appendChild(btn);
+    }
+    const x = document.createElement("button");
+    x.className = "btn text";
+    x.textContent = "✕";
+    x.setAttribute("aria-label", "Dismiss");
+    x.onclick = () => { close(); if (t._onDismiss) t._onDismiss(); };
+    acts.appendChild(x);
+    t.append(body, acts);
+    toastsEl.appendChild(t);
+    while (toastsEl.children.length > 3) toastsEl.firstElementChild.remove();
+    if (!sticky) t._timer = setTimeout(close, 12000);
+    return t;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash("Copied");
+      return true;
+    } catch {
+      prompt("Copy this:", text);
+      return false;
+    }
+  }
+
+  const isWebUrl = (u) => /^https?:\/\/\S+$/i.test((u || "").trim());
+
+  function shareActions(p) {
+    if (p.kind === "page") return [{ label: "Open", primary: true, onClick: () => openFromDevice(p.pageId) }];
+    if (p.kind === "file") return [{ label: "Download", primary: true, onClick: () => downloadFile(p.file) }];
+    if (p.kind === "link" && isWebUrl(p.text)) {
+      return [
+        { label: "Open", primary: true, onClick: () => window.open(p.text.trim(), "_blank", "noopener") },
+        { label: "Copy", onClick: () => copyText(p.text) },
+      ];
+    }
+    return [{ label: "Copy", primary: true, onClick: () => copyText(p.text || "") }];
+  }
+
+  function shareLabel(p) {
+    if (p.kind === "page") return "a page";
+    if (p.kind === "file") return "a file";
+    if (p.kind === "link") return "a link";
+    return "a note";
+  }
+
+  function shareDetail(p) {
+    if (p.kind === "page") return p.title || "Untitled page";
+    if (p.kind === "file") return p.file ? p.file.name + " · " + fmtSize(p.file.size) : "";
+    return (p.text || "").replace(/\s+/g, " ").slice(0, 140);
+  }
+
+  const fmtSize = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+
+  function handleEvent(ev) {
+    const from = deviceName(ev.from);
+    const p = ev.payload || {};
+    if (ev.type === "relay") {
+      toast("Continue from " + from, (p.title || "A page") + (p.notebookTitle ? " · " + p.notebookTitle : ""),
+        [{ label: "Open", primary: true, onClick: () => openFromDevice(p.pageId) }], { key: "relay", sticky: true });
+    } else if (ev.type === "share") {
+      toast(from + " sent " + shareLabel(p), shareDetail(p), shareActions(p), { sticky: true });
+      if (devicesEl.classList.contains("open")) loadInbox();
+    } else if (ev.type === "clipboard") {
+      toast("Clipboard from " + from, (p.text || "").replace(/\s+/g, " ").slice(0, 140),
+        [{ label: "Copy here", primary: true, onClick: () => copyText(p.text || "") }], { key: "clipboard" });
+      if (devicesEl.classList.contains("open")) loadInbox();
+    }
+  }
+
+  async function openFromDevice(pageId) {
+    if (!pageId) return;
+    closeDevices();
+    stopMirror();
+    await openPageById(pageId);
+  }
+
+  async function downloadFile(f) {
+    if (!f || !f.id) return;
+    try {
+      const token = await clerk.session.getToken();
+      const res = await fetch("/api/continuity?action=file&id=" + encodeURIComponent(f.id), { headers: { "Authorization": "Bearer " + token } });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "Download failed"); }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = f.name || "file";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { alert(e.message); }
+  }
+
+  // ---------- handoff: pick up what another device has open ----------
+  function updateHandoff() {
+    const cur = state.page && inEditor ? state.page.id : null;
+    const recent = cont.devices
+      .filter((d) => d.id !== cont.me.id && d.online && d.activity && d.activity.view === "page" && d.activity.pageId
+        && d.activity.pageId !== cur && cont.serverNow - d.activity.at < 5 * 60000)
+      .sort((a, b) => b.activity.at - a.activity.at)[0];
+    const existing = toastsEl.querySelector('[data-key="handoff"]');
+    if (!recent || cont.watching) { if (existing) existing.remove(); return; }
+    const key = recent.id + ":" + recent.activity.pageId + ":" + recent.activity.at;
+    if (cont.dismissed[key]) return;
+    if (existing && existing.dataset.handoff === key) return;
+    const t = toast("On your " + recent.name, recent.activity.pageTitle + (recent.activity.notebookTitle ? " · " + recent.activity.notebookTitle : ""),
+      [{ label: "Open here", primary: true, onClick: () => { remember(key); openFromDevice(recent.activity.pageId); } }],
+      { key: "handoff", sticky: true });
+    t.dataset.handoff = key;
+    t._onDismiss = () => remember(key);
+  }
+
+  function remember(key) {
+    cont.dismissed[key] = 1;
+    sessionStorage.setItem("folio.handoffSeen", JSON.stringify(cont.dismissed));
+  }
+
+  // ---------- Devices panel ----------
+  function openDevices() {
+    devicesEl.classList.add("open");
+    modalBack.classList.add("open");
+    $("qsMsg").textContent = "";
+    $("clipMsg").textContent = "";
+    renderDevices(true);
+    loadInbox();
+    syncSoon(0);
+  }
+  function closeDevices() {
+    devicesEl.classList.remove("open");
+    if (!shareEl.classList.contains("open")) modalBack.classList.remove("open");
+  }
+
+  let devicesSig = "";
+  function renderDevices(force) {
+    const list = $("deviceList");
+    const all = cont.devices.length ? cont.devices : [{ ...cont.me, online: true, activity: activityNow(), lastSeen: Date.now() }];
+    const sorted = [...all].sort((a, b) => (a.id === cont.me.id ? -1 : b.id === cont.me.id ? 1 : (b.online - a.online) || (b.lastSeen - a.lastSeen)));
+    // Rebuild only when something visible changed, so an open menu or focused button isn't disturbed.
+    const sig = JSON.stringify([inEditor && state.page ? state.page.id : null, sorted.map((d) => [d.id, d.name, d.online,
+      d.activity && d.activity.pageId, d.activity && d.activity.pageTitle, d.online ? 0 : ago((cont.serverNow || Date.now()) - d.lastSeen)])]);
+    if (!force && sig === devicesSig) return;
+    devicesSig = sig;
+    list.innerHTML = "";
+    for (const d of sorted) {
+      const mine = d.id === cont.me.id;
+      const li = document.createElement("li");
+      li.className = "dev";
+      const dot = document.createElement("span");
+      dot.className = "dot" + (d.online ? " on" : "");
+      dot.title = d.online ? "Online" : "Offline";
+      const who = document.createElement("div");
+      who.className = "who";
+      const n = document.createElement("span");
+      n.className = "name";
+      n.textContent = d.name + (mine ? " (this device)" : "");
+      const m = document.createElement("span");
+      m.className = "meta";
+      const a = d.activity;
+      const doing = a && a.view === "page" && a.pageTitle ? "On “" + a.pageTitle + "”" : "In notebooks";
+      m.textContent = d.platform + " · " + (d.online ? doing : "Last seen " + ago((cont.serverNow || Date.now()) - d.lastSeen));
+      who.append(n, m);
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      const btn = (label, fn, cls) => {
+        const b = document.createElement("button");
+        b.className = "btn " + (cls || "text");
+        b.textContent = label;
+        b.onclick = fn;
+        acts.appendChild(b);
+        return b;
+      };
+      if (mine) {
+        btn("Rename", renameThisDevice);
+      } else {
+        if (inEditor && state.page && d.online) btn("Continue there", () => continueOn(d), "");
+        if (a && a.view === "page" && a.pageId && d.online) btn("Open their page", () => openFromDevice(a.pageId));
+        if (d.online) btn("Mirror", () => startMirror(d.id));
+        btn("Forget", () => forgetDevice(d), "text danger");
+      }
+      li.append(dot, who, acts);
+      list.appendChild(li);
+    }
+    if (sorted.length === 1) {
+      const li = document.createElement("li");
+      li.className = "dev";
+      const p = document.createElement("span");
+      p.className = "meta";
+      p.style.color = "var(--slate)";
+      p.textContent = "Sign in on your phone, tablet or computer and it shows up here.";
+      li.appendChild(p);
+      list.appendChild(li);
+    }
+    // Quick Share targets
+    const to = $("qsTo");
+    const keep = to.value;
+    to.innerHTML = "";
+    const optAll = document.createElement("option");
+    optAll.value = "";
+    optAll.textContent = "All my devices";
+    to.appendChild(optAll);
+    for (const d of sorted) {
+      if (d.id === cont.me.id) continue;
+      const o = document.createElement("option");
+      o.value = d.id;
+      o.textContent = d.name + (d.online ? "" : " (offline)");
+      to.appendChild(o);
+    }
+    to.value = [...to.options].some((o) => o.value === keep) ? keep : "";
+  }
+
+  function renameThisDevice() {
+    const name = prompt("Name this device", cont.me.name);
+    if (!name || !name.trim()) return;
+    cont.me.name = name.trim().slice(0, 60);
+    localStorage.setItem("folio.device", JSON.stringify({ id: cont.me.id, name: cont.me.name }));
+    const d = cont.devices.find((x) => x.id === cont.me.id);
+    if (d) d.name = cont.me.name;
+    renderDevices(true);
+    syncSoon(0);
+  }
+
+  async function forgetDevice(d) {
+    if (!confirm("Remove “" + d.name + "” from your devices? It comes back if it's used again.")) return;
+    try {
+      await capi("POST", "forget", {}, { id: d.id });
+      cont.devices = cont.devices.filter((x) => x.id !== d.id);
+      renderDevices(true);
+    } catch (e) { alert(e.message); }
+  }
+
+  async function continueOn(d) {
+    if (!state.page) return;
+    await saveNow();
+    try {
+      await capi("POST", "send", {}, {
+        from: cont.me.id, to: d.id, type: "relay",
+        payload: { pageId: state.page.id, title: state.page.title, notebookTitle: state.notebook ? state.notebook.title : "" },
+      });
+      closeDevices();
+      flash("Sent to " + d.name);
+    } catch (e) { alert(e.message); }
+  }
+
+  // ---------- Quick Share ----------
+  $("qsFileBtn").onclick = () => $("qsFile").click();
+  $("qsFile").onchange = () => {
+    const f = $("qsFile").files[0];
+    cont.file = f || null;
+    $("qsFileName").textContent = f ? f.name + " · " + fmtSize(f.size) : "";
+    $("qsFileBtn").textContent = f ? "Change file" : "Add file";
+  };
+
+  function readBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(",")[1] || "");
+      r.onerror = () => reject(new Error("Couldn't read that file"));
+      r.readAsDataURL(file);
+    });
+  }
+
+  function qsMessage(text, isError) {
+    $("qsMsg").textContent = text;
+    $("qsMsg").classList.toggle("error", !!isError);
+  }
+
+  $("qsSend").onclick = async () => {
+    const text = $("qsText").value.trim();
+    const to = $("qsTo").value || null;
+    const file = cont.file;
+    if (!text && !file) return qsMessage("Type something or add a file first.", true);
+    if (file && file.size > 3 * 1024 * 1024) return qsMessage("Files can be up to 3 MB.", true);
+    $("qsSend").disabled = true;
+    qsMessage(file ? "Uploading…" : "Sending…");
+    try {
+      if (file) {
+        const data = await readBase64(file);
+        const up = await capi("POST", "upload", {}, { name: file.name, mime: file.type || "application/octet-stream", data });
+        await capi("POST", "send", {}, { from: cont.me.id, to, type: "share", payload: { kind: "file", file: up, text } });
+      }
+      if (text && !file) {
+        await capi("POST", "send", {}, { from: cont.me.id, to, type: "share", payload: { kind: isWebUrl(text) ? "link" : "text", text } });
+      }
+      $("qsText").value = "";
+      $("qsFile").value = "";
+      cont.file = null;
+      $("qsFileName").textContent = "";
+      $("qsFileBtn").textContent = "Add file";
+      qsMessage("Sent to " + (to ? deviceName(to) : "all your devices") + ".");
+    } catch (e) {
+      qsMessage(e.message, true);
+    } finally {
+      $("qsSend").disabled = false;
+    }
+  };
+
+  // ---------- shared clipboard ----------
+  let latestClip = null;
+  function showClip(c) {
+    latestClip = c;
+    const el = $("clipLatest");
+    el.classList.toggle("none", !c);
+    el.textContent = c ? c.text : "Nothing copied yet.";
+    el.title = c ? "From " + deviceName(c.from) + ", " + ago((cont.serverNow || Date.now()) - c.at) : "";
+    $("clipCopy").disabled = !c;
+  }
+  $("clipCopy").onclick = () => { if (latestClip) copyText(latestClip.text); };
+  $("clipSend").onclick = async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { text = ""; }
+    if (!text) text = prompt("Paste what you want on your other devices") || "";
+    text = text.trim();
+    if (!text) return;
+    try {
+      await capi("POST", "send", {}, { from: cont.me.id, to: null, type: "clipboard", payload: { text: text.slice(0, 50000) } });
+      $("clipMsg").textContent = "Sent to your other devices.";
+      showClip({ from: cont.me.id, text, at: cont.serverNow || Date.now() });
+    } catch (e) { $("clipMsg").textContent = e.message; }
+  };
+
+  async function loadInbox() {
+    const list = $("inboxList");
+    try {
+      const r = await capi("GET", "inbox", { device: cont.me.id });
+      showClip(r.clipboard);
+      list.innerHTML = "";
+      if (!r.items.length) {
+        const li = document.createElement("li");
+        li.className = "inbox-item";
+        const p = document.createElement("span");
+        p.className = "meta";
+        p.style.color = "var(--slate)";
+        p.textContent = "Things your other devices send you show up here for a week.";
+        li.appendChild(p);
+        list.appendChild(li);
+        return;
+      }
+      for (const it of r.items) {
+        const p = it.payload || {};
+        const li = document.createElement("li");
+        li.className = "inbox-item";
+        const what = document.createElement("div");
+        what.className = "what";
+        const tx = document.createElement("span");
+        tx.className = "text";
+        tx.textContent = shareDetail(p) || "(empty)";
+        const meta = document.createElement("span");
+        meta.className = "meta";
+        meta.textContent = shareLabel(p).replace(/^a /, "").replace(/^./, (c) => c.toUpperCase()) + " from " + deviceName(it.from) + " · " + ago((cont.serverNow || Date.now()) - it.at);
+        what.append(tx, meta);
+        const acts = document.createElement("div");
+        acts.className = "acts";
+        for (const a of shareActions(p)) {
+          const b = document.createElement("button");
+          b.className = "btn text";
+          b.textContent = a.label;
+          b.onclick = a.onClick;
+          acts.appendChild(b);
+        }
+        li.append(what, acts);
+        list.appendChild(li);
+      }
+    } catch (e) {
+      list.innerHTML = "";
+      const li = document.createElement("li");
+      li.className = "inbox-item";
+      li.textContent = e.message;
+      list.appendChild(li);
+    }
+  }
+
+  // ---------- mirroring ----------
+  // This device shows its page only while another device is watching it.
+  function setWatched(on) {
+    cont.watched = !!on;
+    document.body.classList.toggle("watched", cont.watched);
+    if (cont.watched && !cont.publishing) { cont.publishing = true; cont.sentRev = -1; publishLoop(); }
+  }
+
+  async function publishLoop() {
+    if (!cont.watched || !cont.running) { cont.publishing = false; return; }
+    const rev = mirrorRev + (inEditor && state.page ? 0 : 0.5);
+    if (rev !== cont.sentRev) {
+      cont.sentRev = rev;
+      const p = inEditor ? state.page : null;
+      const strokes = p ? (current ? p.strokes.concat([current]) : p.strokes) : [];
+      try {
+        await capi("POST", "mirror", {}, {
+          device: cont.me.id, page_id: p ? p.id : null,
+          title: p ? p.title + (state.notebook ? " · " + state.notebook.title : "") : "",
+          strokes, show_grid: p ? p.show_grid : true, width: stage.clientWidth, height: stage.clientHeight,
+        });
+      } catch { cont.sentRev = -1; }
+    }
+    setTimeout(publishLoop, 400);
+  }
+
+  function startMirror(id) {
+    closeDevices();
+    cont.watching = id;
+    cont.frameSince = 0;
+    cont.frame = null;
+    mirrorEl.classList.add("open");
+    $("mirrorMsg").hidden = false;
+    $("mirrorMsg").textContent = "Connecting to " + deviceName(id) + "…";
+    $("mirrorOpen").hidden = true;
+    const t = toastsEl.querySelector('[data-key="handoff"]');
+    if (t) t.remove();
+    updateMirrorTitle();
+    paintMirror();
+    syncSoon(0);
+  }
+
+  function stopMirror() {
+    if (!cont.watching) return;
+    cont.watching = null;
+    cont.frame = null;
+    mirrorEl.classList.remove("open");
+    syncSoon(0);
+  }
+
+  function updateMirrorTitle() {
+    const el = $("mirrorTitle");
+    el.innerHTML = "";
+    const b = document.createElement("b");
+    b.textContent = "Mirroring " + deviceName(cont.watching);
+    el.appendChild(b);
+    const d = cont.devices.find((x) => x.id === cont.watching);
+    const f = cont.frame;
+    if (f && f.title) {
+      const s = document.createElement("span");
+      s.textContent = "  ·  " + f.title;
+      el.appendChild(s);
+    }
+    if (d && !d.online) {
+      $("mirrorMsg").hidden = false;
+      $("mirrorMsg").textContent = d.name + " went offline.";
+    }
+  }
+
+  function paintMirror() {
+    const f = cont.frame;
+    const paper = $("mirrorPaper"), mc = $("mirrorCanvas"), area = $("mirrorArea"), msg = $("mirrorMsg");
+    if (!f) { paper.style.visibility = "hidden"; return; }
+    if (!f.pageId) {
+      paper.style.visibility = "hidden";
+      msg.hidden = false;
+      msg.textContent = deviceName(cont.watching) + " isn't on a page right now. It shows up here when they open one.";
+      $("mirrorOpen").hidden = true;
+      return;
+    }
+    msg.hidden = true;
+    paper.style.visibility = "visible";
+    $("mirrorOpen").hidden = false;
+    $("mirrorOpen").onclick = () => openFromDevice(f.pageId);
+    const fw = Math.max(1, f.width || 1024), fh = Math.max(1, f.height || 768);
+    const availW = area.clientWidth - 32, availH = area.clientHeight - 32;
+    const scale = Math.max(0.1, Math.min(availW / fw, availH / fh));
+    const w = Math.floor(fw * scale), h = Math.floor(fh * scale);
+    const r = window.devicePixelRatio || 1;
+    paper.style.width = w + "px";
+    paper.style.height = h + "px";
+    paper.style.backgroundImage = f.showGrid
+      ? "linear-gradient(var(--hair-soft) 1px, transparent 1px), linear-gradient(90deg, var(--hair-soft) 1px, transparent 1px)" : "none";
+    paper.style.backgroundSize = (28 * scale) + "px " + (28 * scale) + "px";
+    mc.width = Math.floor(w * r);
+    mc.height = Math.floor(h * r);
+    mc.style.width = w + "px";
+    mc.style.height = h + "px";
+    const c = mc.getContext("2d");
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, mc.width, mc.height);
+    const k = scale * r;
+    for (const s of f.strokes || []) {
+      if (s.tool === "shape") { if (s.a && s.b) drawShape(c, s, k); continue; }
+      const pts = s.points;
+      if (!pts || !pts.length) continue;
+      if (pts.length === 1) { drawDot(s, pts[0], c, k); continue; }
+      for (let i = 1; i < pts.length; i++) drawSegment(s, pts[i - 1], pts[i], c, k);
+    }
+  }
+
+  $("mirrorStop").onclick = stopMirror;
+  window.addEventListener("resize", () => { if (cont.watching) paintMirror(); });
+
+  $("devicesHome").onclick = openDevices;
+  $("devicesBtn").onclick = openDevices;
+  $("devicesClose").onclick = closeDevices;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(0); });
 
   setTool("pen");
   resize();
